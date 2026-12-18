@@ -1,0 +1,137 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://linkclick.local/schemas/character.schema.json",
+  "title": "Desktop companion character",
+  "description": "Manifest for a 2D desktop companion. Sprite strips are horizontal 32-bit RGBA PNGs, one  frame_size cell per frame, true alpha outside the character. Anchor pixels are measured from the top-left of a single frame.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "description",
+    "frame_size",
+    "default_scale",
+    "facing_default",
+    "anchors",
+    "states",
+    "extensions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Stable folder name under characters/."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "frame_size": {
+      "type": "array",
+      "description": "[width, height] of one cell in pixels.",
+      "items": [
+        { "type": "integer", "minimum": 1 },
+        { "type": "integer", "minimum": 1 }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "additionalItems": false
+    },
+    "default_scale": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 4
+    },
+    "facing_default": {
+      "type": "string",
+      "enum": ["left", "right"]
+    },
+    "anchors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["foot_y", "sit_y", "grab_point", "peek_edge_x"],
+      "properties": {
+        "foot_y": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Y from the top of the frame where the boot soles meet the ground. Shared by idle, walk, land, and sleep."
+        },
+        "sit_y": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Y from the top of the frame where the hips rest on a window ledge. Boots dangle below this line."
+        },
+        "grab_point": {
+          "type": "array",
+          "description": "[x, y] collar/scruff pixel that sticks to the cursor during grab.",
+          "items": [
+            { "type": "integer" },
+            { "type": "integer" }
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "additionalItems": false
+        },
+        "peek_edge_x": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "X of the gripping hands when peeking to the right. Mirror this when peeking left."
+        }
+      }
+    },
+    "states": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idle", "walk", "sit", "grab", "fall", "land", "peek", "react", "sleep"],
+      "properties": {
+        "idle": { "$ref": "#/definitions/state" },
+        "walk": { "$ref": "#/definitions/state" },
+        "sit": { "$ref": "#/definitions/state" },
+        "grab": { "$ref": "#/definitions/state" },
+        "fall": { "$ref": "#/definitions/state" },
+        "land": { "$ref": "#/definitions/state" },
+        "peek": { "$ref": "#/definitions/state" },
+        "react": { "$ref": "#/definitions/state" },
+        "sleep": { "$ref": "#/definitions/state" }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["custom_states", "app_triggers", "idle_weights"],
+      "properties": {
+        "custom_states": { "type": "object" },
+        "app_triggers": { "type": "array" },
+        "idle_weights": { "type": "object" }
+      }
+    }
+  },
+  "definitions": {
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sprite", "frames", "fps", "loop", "directional"],
+      "properties": {
+        "sprite": {
+          "type": "string",
+          "description": "Path to the horizontal RGBA strip, relative to the character folder."
+        },
+        "frames": { "type": "integer", "minimum": 1 },
+        "fps": { "type": "number", "exclusiveMinimum": 0 },
+        "loop": { "type": "boolean" },
+        "directional": {
+          "type": "boolean",
+          "description": "When true the engine may mirror the strip horizontally."
+        }
+      }
+    }
+  }
+}
