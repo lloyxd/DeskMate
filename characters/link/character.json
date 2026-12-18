@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "id": "link",
+  "name": "Link",
+  "description": "Classic Hero 2D desktop companion",
+  "frame_size": [
+    192,
+    192
+  ],
+  "default_scale": 0.75,
+  "facing_default": "right",
+  "anchors": {
+    "foot_y": 174,
+    "sit_y": 125,
+    "grab_point": [
+      96,
+      85
+    ],
+    "peek_edge_x": 57
+  },
+  "states": {
+    "idle": {
+      "sprite": "sprites/idle.png",
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "directional": false
+    },
+    "walk": {
+      "sprite": "sprites/walk.png",
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "directional": true
+    },
+    "sit": {
+      "sprite": "sprites/sit.png",
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "directional": false
+    },
+    "grab": {
+      "sprite": "sprites/grab.png",
+      "frames": 4,
+      "fps": 8,
+      "loop": true,
+      "directional": false
+    },
+    "fall": {
+      "sprite": "sprites/fall.png",
+      "frames": 2,
+      "fps": 8,
+      "loop": true,
+      "directional": false
+    },
+    "land": {
+      "sprite": "sprites/land.png",
+      "frames": 3,
+      "fps": 10,
+      "loop": false,
+      "directional": false
+    },
+    "peek": {
+      "sprite": "sprites/peek.png",
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "directional": true
+    },
+    "react": {
+      "sprite": "sprites/react.png",
+      "frames": 4,
+      "fps": 9,
+      "loop": false,
+      "directional": false
+    },
+    "sleep": {
+      "sprite": "sprites/sleep.png",
+      "frames": 4,
+      "fps": 3,
+      "loop": true,
+      "directional": false
+    }
+  },
+  "extensions": {
+    "custom_states": {},
+    "app_triggers": [],
+    "idle_weights": {}
+  }
+}
