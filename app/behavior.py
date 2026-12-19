@@ -57,6 +57,9 @@ class Behavior:
         self.state_time = 0.0
         self._awake_for = 0.0
         self.rng = rng or random.Random()
+        self._hold_for = self._resolve_hold(self.state)
+        self.chain_next: str | None = None
+        self.crossfade: float | None = None
 
     def set_mode(self, mode: str) -> None:
         if mode not in ("active", "stay", "sleep"):
@@ -78,11 +81,16 @@ class Behavior:
             self.state_time = 0.0
             self.anim_time = 0.0
             self.frame_index = 0
+            self._hold_for = self._resolve_hold(new_state)
             return
         self.state = new_state
         self.frame_index = 0
         self.anim_time = 0.0
         self.state_time = 0.0
+        self._hold_for = self._resolve_hold(new_state)
+        spec = self.character.states.get(new_state)
+        self.chain_next = getattr(spec, "chain_next", None) if spec is not None else None
+        self.crossfade = getattr(spec, "crossfade", None) if spec is not None else None
 
     def on_grab(self) -> None:
         self.transition("grab")
@@ -157,7 +165,7 @@ class Behavior:
                 self.facing = "right"
             elif signals.at_right_edge and self.facing == "right":
                 self.facing = "left"
-        hold = HOLD.get(self.state, DEFAULT_HOLD)
+        hold = self._hold_for if self._hold_for is not None else HOLD.get(self.state, DEFAULT_HOLD)
         if self.state_time < hold:
             return Intent()
         if self.state == "peek":
@@ -178,12 +186,29 @@ class Behavior:
         spec = self.character.states.get(self.state)
         if spec is None:
             return False
-        self.anim_time += dt
+        scale = getattr(spec, "time_scale", 1.0)
+        try:
+            scale = float(scale)
+        except (TypeError, ValueError):
+            scale = 1.0
+        if scale == 0.0:
+            scale = 1.0
+        self.anim_time += dt * abs(scale)
         self.state_time += dt
         frames = max(1, int(spec.frames))
         fps = float(spec.fps) if spec.fps else 1.0
         if fps <= 0:
             fps = 1.0
+        ping_pong = bool(getattr(spec, "ping_pong", False))
+        duration = frames / fps
+        if ping_pong and duration > 0:
+            cycle = duration * 2.0
+            wrapped = self.anim_time % cycle
+            sample = wrapped if wrapped <= duration else cycle - wrapped
+            index = int(sample * fps)
+            if spec.loop:
+                self.frame_index = min(frames - 1, max(0, index))
+                return False
         index = int(self.anim_time * fps)
         if spec.loop:
             self.frame_index = index % frames
@@ -199,11 +224,37 @@ class Behavior:
         if self.mode == "sleep":
             self.transition("sleep", remember=False)
             return
+        chain = getattr(self.character.states.get(self.state), "chain_next", None) or self.chain_next
+        if isinstance(chain, str) and chain in self.character.states:
+            self.transition(chain, remember=False)
+            return
         if self.state == "react":
             target = self.previous_posture if self.previous_posture in self.character.states else "idle"
             self.transition(target, remember=False)
             return
         self.transition("idle", remember=False)
+
+    def _resolve_hold(self, state: str) -> float:
+        spec = self.character.states.get(state)
+        hold = getattr(spec, "hold_seconds", None) if spec is not None else None
+        if isinstance(hold, (list, tuple)) and len(hold) >= 2:
+            try:
+                lo = float(hold[0])
+                hi = float(hold[1])
+            except (TypeError, ValueError):
+                lo = hi = None  # type: ignore[assignment]
+            if lo is not None and hi is not None:
+                if hi < lo:
+                    lo, hi = hi, lo
+                if hi <= lo:
+                    return max(0.0, lo)
+                return lo + (hi - lo) * float(self.rng.random())
+        if hold is not None:
+            try:
+                return max(0.0, float(hold))
+            except (TypeError, ValueError):
+                pass
+        return float(HOLD.get(state, DEFAULT_HOLD))
 
     def _matched_trigger(self, process: str, title: str) -> str | None:
         matcher = getattr(self.character, "match_app_trigger", None)
