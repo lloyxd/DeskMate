@@ -15,11 +15,13 @@ from pathlib import Path
 
 import win32gui
 
+from app.animation import AnimationController, MotionContext
 from app.behavior import WALK_SPEED, Behavior, Intent, SurfaceSignals
 from app.character_loader import (
     Character,
     CharacterLibrary,
     CharacterLoadError,
+    CompanionSpec,
     default_characters_dir,
     write_minimal_pack,
 )
@@ -68,6 +70,8 @@ class App:
         self.behavior: Behavior | None = None
         self.tracker = WindowTracker()
         self.overlay: Overlay | None = None
+        self.animator: AnimationController | None = None
+        self.companions: list[CompanionActor] = []
         self.tray: TrayIcon | None = None
         self.running = True
         self.user_hidden = False
@@ -80,6 +84,8 @@ class App:
         self._fg_at = 0.0
         self._process = ""
         self._title = ""
+        self._prev_vx = 0.0
+        self._prev_vy = 0.0
 
     def run(self) -> int:
         try:
@@ -103,7 +109,9 @@ class App:
             self.character.anchors,
             scale=self.settings.scale,
             facing=self.behavior.facing,
+            gravity_scale=getattr(self.character, "gravity_scale", 1.0),
         )
+        self.animator = AnimationController(self.character)
         self.overlay = Overlay()
         self.overlay.on_grab_begin = self._on_grab_begin
         self.overlay.on_grab_move = self._on_grab_move
@@ -120,6 +128,8 @@ class App:
         self.tracker.begin_frame()
         self._place_initial()
         self._sync_grab_offset()
+        self._spawn_companions()
+        self._refresh_ignored_hwnds()
         if self.persist:
             self.settings.start_with_windows = run_at_startup_enabled()
         self.user_hidden = bool(self.settings.hidden)
@@ -128,9 +138,11 @@ class App:
             self._present()
         if self.user_hidden:
             self.overlay.hide()
+            self._hide_companions()
         elif self.settings.hide_in_fullscreen and self.tracker.is_fullscreen_app_active():
             self.auto_hidden = True
             self.overlay.hide()
+            self._hide_companions()
         elif self.smoke_seconds is None:
             self._present()
         self.tray = TrayIcon(self.overlay.hwnd, self._tip(), self.character.icon_image())
@@ -145,6 +157,7 @@ class App:
             except Exception:
                 pass
             self.tray = None
+        self._destroy_companions()
         if self.overlay is not None:
             try:
                 self.overlay.destroy()
@@ -163,6 +176,8 @@ class App:
                 break
             assert self.overlay is not None
             self.overlay.poll_hold()
+            for companion in self.companions:
+                companion.poll_hold()
             dt = min(0.1, max(0.0, started - self._last))
             self._last = started
             self._tick(dt)
@@ -186,6 +201,8 @@ class App:
             if not pump_messages():
                 break
             self.overlay.poll_hold()
+            for companion in self.companions:
+                companion.poll_hold()
             dt = min(0.1, max(0.0, started - self._last))
             self._last = started
             self._tick(dt)
@@ -219,7 +236,7 @@ class App:
         self._refresh_foreground()
         grabbing = self.body.posture == "grab" or self.behavior.state == "grab"
         if not grabbing:
-            speed = WALK_SPEED if self.behavior.state == "walk" and self.behavior.mode == "active" else 0.0
+            speed = self._walk_speed() if self.behavior.state == "walk" and self.behavior.mode == "active" else 0.0
             self.body.step(dt, self.tracker, speed, self.behavior.facing)
             self._consume_physics()
         intent = self.behavior.update(dt, self._signals(), self._process, self._title)
@@ -229,7 +246,11 @@ class App:
         self.body.facing = self.behavior.facing
         self.body.set_posture(self.behavior.state)
         self._sync_grab_offset()
+        self._update_animator(dt, self.animator, self.character, self.behavior, self.body, self._prev_vx, self._prev_vy)
+        self._prev_vx = self.body.vx
+        self._prev_vy = self.body.vy
         self._present()
+        self._tick_companions(dt)
 
     def _consume_physics(self) -> None:
         assert self.body is not None and self.behavior is not None
@@ -276,10 +297,13 @@ class App:
 
     def _present(self) -> None:
         assert self.character is not None and self.behavior is not None and self.body is not None and self.overlay is not None
-        blob, width, height = self.character.bgra_frame(
-            self.behavior.state, self.behavior.frame_index, self.behavior.facing
-        )
         origin_x, origin_y = self.body.window_origin()
+        if self.animator is not None:
+            blob, width, height, origin_x, origin_y = self.animator.render(self.behavior.facing, (origin_x, origin_y))
+        else:
+            blob, width, height = self.character.bgra_frame(
+                self.behavior.state, self.behavior.frame_index, self.behavior.facing
+            )
         self.overlay.present(blob, width, height, int(round(origin_x)), int(round(origin_y)))
 
     def _sync_grab_offset(self) -> None:
@@ -300,14 +324,17 @@ class App:
         if self.user_hidden or not self.settings.hide_in_fullscreen:
             if self.auto_hidden and not self.user_hidden:
                 self.overlay.show()
+                self._show_companions()
                 self.auto_hidden = False
             return
         active = self.tracker.is_fullscreen_app_active()
         if active and not self.auto_hidden:
             self.overlay.hide()
+            self._hide_companions()
             self.auto_hidden = True
         elif not active and self.auto_hidden:
             self.overlay.show()
+            self._show_companions()
             self.auto_hidden = False
 
     def _refresh_foreground(self) -> None:
@@ -373,6 +400,7 @@ class App:
             always_on_top=self.settings.always_on_top,
             hide_in_fullscreen=self.settings.hide_in_fullscreen,
             start_with_windows=self.settings.start_with_windows,
+            show_companions=self.settings.show_companions,
         )
 
     def _handle_command(self, token: str) -> None:
@@ -393,6 +421,8 @@ class App:
             self._toggle_top()
         elif token == "toggle-fullscreen":
             self._toggle_fullscreen()
+        elif token == "toggle-companions":
+            self._toggle_companions()
         elif token == "toggle-startup":
             self._toggle_startup()
         elif token.startswith("mode:"):
@@ -438,12 +468,15 @@ class App:
             self.auto_hidden = False
             if self.overlay is not None:
                 self.overlay.hide()
+            self._hide_companions()
         self._save()
 
     def _toggle_top(self) -> None:
         assert self.overlay is not None
         self.settings.always_on_top = not self.settings.always_on_top
         self.overlay.set_always_on_top(self.settings.always_on_top)
+        for companion in self.companions:
+            companion.overlay.set_always_on_top(self.settings.always_on_top)
         self._save()
 
     def _toggle_fullscreen(self) -> None:
@@ -452,6 +485,7 @@ class App:
             self.auto_hidden = False
             if self.overlay is not None and not self.user_hidden:
                 self.overlay.show()
+                self._show_companions()
         self._save()
 
     def _toggle_startup(self) -> None:
@@ -468,13 +502,24 @@ class App:
             self.body.detach_fall(0.0, 50.0)
             self.behavior.transition("fall")
         self.settings.mode = self.behavior.mode
+        for companion in self.companions:
+            companion.behavior.set_mode(mode)
         self._save()
 
     def _set_scale(self, scale: float) -> None:
         assert self.character is not None and self.library is not None and self.body is not None
         self.settings.scale = float(scale)
         self.character = self.library.load(self.character.id, self.settings.scale)
-        self.body.adopt(self.character.frame_size, self.character.anchors, self.settings.scale)
+        self.body.adopt(
+            self.character.frame_size,
+            self.character.anchors,
+            self.settings.scale,
+            gravity_scale=getattr(self.character, "gravity_scale", 1.0),
+        )
+        if self.animator is not None:
+            self.animator.adopt(self.character)
+        self._spawn_companions()
+        self._refresh_ignored_hwnds()
         self._save()
         self._present()
 
@@ -487,11 +532,20 @@ class App:
             return
         self.character = character
         self.settings.character = character.id
-        self.body.adopt(character.frame_size, character.anchors, self.settings.scale)
+        self.body.adopt(
+            character.frame_size,
+            character.anchors,
+            self.settings.scale,
+            gravity_scale=getattr(character, "gravity_scale", 1.0),
+        )
         self.behavior.character = character
         if self.behavior.state not in character.states:
             self.behavior.transition("idle")
+        if self.animator is not None:
+            self.animator.adopt(character)
         self.tray.update(character.icon_image(), self._tip())
+        self._spawn_companions()
+        self._refresh_ignored_hwnds()
         self._save()
         self._present()
 
@@ -501,6 +555,7 @@ class App:
         self.auto_hidden = False
         self.settings.hidden = False
         self.overlay.show()
+        self._show_companions()
         self._present()
 
     def _save(self) -> None:
@@ -538,6 +593,308 @@ class App:
             self.character_source = "temporary"
             self._fallback_reason = str(exc)
             return fallback, character
+
+    def _walk_speed(self) -> float:
+        if self.character is None:
+            return WALK_SPEED
+        speed = getattr(self.character, "walk_speed", None)
+        try:
+            number = float(speed) if speed is not None else WALK_SPEED
+        except (TypeError, ValueError):
+            number = WALK_SPEED
+        return number if number > 0 else WALK_SPEED
+
+    def _update_animator(self, dt, animator, character, behavior, body, prev_vx, prev_vy) -> None:
+        if animator is None or character is None or behavior is None or body is None:
+            return
+        origin = body.window_origin()
+        animator.sync_from_behavior(behavior.state, behavior.facing, origin)
+        ax = (body.vx - prev_vx) / dt if dt > 1e-6 else 0.0
+        ay = (body.vy - prev_vy) / dt if dt > 1e-6 else 0.0
+        animator.update(
+            dt,
+            MotionContext(
+                dt=dt,
+                state=behavior.state,
+                facing=behavior.facing,
+                vx=body.vx,
+                vy=body.vy,
+                ax=ax,
+                ay=ay,
+                grabbed=body.posture == "grab" or behavior.state == "grab",
+                impact_speed=body.impact_speed if body.just_landed else 0.0,
+                just_landed=body.just_landed,
+                walk_phase=animator.current_time,
+                pixel_size=character.pixel_size,
+                scale=character.scale,
+            ),
+        )
+
+    def _spawn_companions(self) -> None:
+        self._destroy_companions()
+        if not self.settings.show_companions:
+            return
+        if self.character is None or self.library is None or self.body is None:
+            return
+        specs = list(getattr(self.character, "companions", None) or [])
+        if not specs:
+            return
+        leader_x = self.body.x
+        facing = self.behavior.facing if self.behavior is not None else "right"
+        sign = -1.0 if facing == "right" else 1.0
+        for index, spec in enumerate(specs):
+            if not isinstance(spec, CompanionSpec):
+                continue
+            if spec.id == self.character.id:
+                continue
+            try:
+                scale = max(0.2, float(self.settings.scale) * float(spec.scale_ratio))
+                character = self.library.load(spec.id, scale)
+            except (CharacterLoadError, OSError, ValueError):
+                continue
+            actor = CompanionActor(self, spec, character, index)
+            offset = spec.follow_distance * (index + 1)
+            actor.place_near(leader_x + sign * offset)
+            if self.user_hidden or self.auto_hidden:
+                actor.overlay.hide()
+            self.companions.append(actor)
+
+    def _destroy_companions(self) -> None:
+        for companion in self.companions:
+            companion.destroy()
+        self.companions = []
+
+    def _refresh_ignored_hwnds(self) -> None:
+        hwnds = []
+        if self.overlay is not None and self.overlay.hwnd:
+            hwnds.append(self.overlay.hwnd)
+        for companion in self.companions:
+            if companion.overlay.hwnd:
+                hwnds.append(companion.overlay.hwnd)
+        self.tracker.set_ignored_hwnds(hwnds)
+
+    def _hide_companions(self) -> None:
+        for companion in self.companions:
+            companion.overlay.hide()
+
+    def _show_companions(self) -> None:
+        if self.user_hidden or self.auto_hidden or not self.settings.show_companions:
+            return
+        for companion in self.companions:
+            companion.overlay.show()
+            companion.present()
+
+    def _toggle_companions(self) -> None:
+        self.settings.show_companions = not self.settings.show_companions
+        if self.settings.show_companions:
+            self._spawn_companions()
+            self._refresh_ignored_hwnds()
+            if not self.user_hidden and not self.auto_hidden:
+                self._show_companions()
+        else:
+            self._destroy_companions()
+            self._refresh_ignored_hwnds()
+        self._save()
+
+    def _tick_companions(self, dt: float) -> None:
+        if not self.companions or self.body is None or self.behavior is None:
+            return
+        if self.user_hidden or self.auto_hidden:
+            return
+        for companion in self.companions:
+            companion.tick(dt)
+
+
+class CompanionActor:
+    """Lightweight follower with its own overlay, body, behavior, and animator."""
+
+    def __init__(self, app: App, spec: CompanionSpec, character: Character, index: int) -> None:
+        self.app = app
+        self.spec = spec
+        self.character = character
+        self.index = index
+        self.behavior = Behavior(character, mode=app.settings.mode)
+        scale = float(character.scale)
+        self.body = Body(
+            character.frame_size,
+            character.anchors,
+            scale=scale,
+            facing=self.behavior.facing,
+            gravity_scale=getattr(character, "gravity_scale", 1.0),
+        )
+        self.animator = AnimationController(character)
+        self.overlay = Overlay()
+        self.overlay.on_grab_begin = self._on_grab_begin
+        self.overlay.on_grab_move = self._on_grab_move
+        self.overlay.on_grab_end = self._on_grab_end
+        self.overlay.on_click = self._on_click
+        self.overlay.on_pet = self._on_pet
+        self.overlay.on_context = self._on_context
+        width, height = character.pixel_size
+        self.overlay.create(200, 200, width, height, always_on_top=app.settings.always_on_top)
+        self._prev_vx = 0.0
+        self._prev_vy = 0.0
+        self._follow_delay = 0.0
+
+    def poll_hold(self) -> None:
+        self.overlay.poll_hold()
+
+    def place_near(self, x: float) -> None:
+        leader = self.app.body
+        if leader is None:
+            return
+        if leader.attached is not None and leader.attached.kind == "taskbar":
+            monitor = self.app.tracker.monitor_by_index(leader.attached.monitor_index)
+            if monitor is not None:
+                self.body.attach_taskbar(monitor, x)
+        elif leader.attached is not None and leader.attached.kind == "window" and leader.attached.hwnd:
+            rect = self.app.tracker.get_window_rect(leader.attached.hwnd)
+            if rect is not None:
+                self.body.attach_window(rect, leader.attached.hwnd, x)
+        else:
+            monitors = self.app.tracker.monitors()
+            monitor = next((item for item in monitors if item.primary), monitors[0])
+            self.body.attach_taskbar(monitor, x)
+        self.body.y += float(self.spec.y_offset)
+        self.body.facing = self.behavior.facing
+        self.body.set_posture(self.behavior.state)
+        self.overlay.grab_ox, self.overlay.grab_oy = self.body.grab_offset()
+        self.present()
+
+    def tick(self, dt: float) -> None:
+        leader_body = self.app.body
+        leader_behavior = self.app.behavior
+        if leader_body is None or leader_behavior is None:
+            return
+        grabbing = self.body.posture == "grab" or self.behavior.state == "grab"
+        if not grabbing:
+            self._follow(dt, leader_body, leader_behavior)
+            if self.body.lost_surface and not self.body.just_landed:
+                self.behavior.on_lost_surface()
+            if self.body.just_landed:
+                self.behavior.on_landed(self.body.impact_speed)
+        signals = SurfaceSignals(
+            on_surface=self.body.attached is not None and self.body.attached.kind in ("window", "taskbar"),
+            surface_kind=self.body.attached.kind if self.body.attached is not None else None,
+            at_left_edge=self.body.at_left_edge,
+            at_right_edge=self.body.at_right_edge,
+            can_hop=False,
+            peek_available=False,
+            system_idle_s=self.app.tracker.seconds_since_input(),
+        )
+        self.behavior.update(dt, signals)
+        if self.behavior.state == "peek":
+            self.behavior.transition("idle")
+        self.body.facing = self.behavior.facing
+        self.body.set_posture(self.behavior.state)
+        self.overlay.grab_ox, self.overlay.grab_oy = self.body.grab_offset()
+        self.app._update_animator(
+            dt, self.animator, self.character, self.behavior, self.body, self._prev_vx, self._prev_vy
+        )
+        self._prev_vx = self.body.vx
+        self._prev_vy = self.body.vy
+        self.present()
+
+    def present(self) -> None:
+        origin_x, origin_y = self.body.window_origin()
+        blob, width, height, origin_x, origin_y = self.animator.render(self.behavior.facing, (origin_x, origin_y))
+        self.overlay.present(blob, width, height, int(round(origin_x)), int(round(origin_y)))
+
+    def destroy(self) -> None:
+        try:
+            self.overlay.destroy()
+        except Exception:
+            pass
+
+    def _follow(self, dt: float, leader: Body, leader_behavior: Behavior) -> None:
+        walk = self.app._walk_speed() * float(self.spec.follow_speed_ratio)
+        gap = float(self.spec.follow_distance) * (self.index + 1)
+        facing = leader_behavior.facing
+        behind = -1.0 if facing == "right" else 1.0
+        target_x = leader.x + behind * gap
+        leader_grabbed = leader.posture == "grab" or leader_behavior.state == "grab"
+        if leader_grabbed:
+            self.behavior.facing = facing
+            if self.body.attached is not None:
+                self.body.step(dt, self.app.tracker, 0.0, self.behavior.facing)
+            else:
+                self.body.step(dt, self.app.tracker, 0.0, self.behavior.facing)
+            if self.behavior.state not in ("idle", "sit", "sleep", "react"):
+                self.behavior.transition("idle")
+            return
+        if leader.attached is None or leader_behavior.state in ("fall", "grab"):
+            self._follow_delay += dt
+            if self.body.attached is not None and self._follow_delay > 0.12 + 0.06 * self.index:
+                hop_vx = (leader.x - self.body.x) * 0.8
+                self.body.detach_fall(hop_vx, 40.0)
+                self.behavior.transition("fall")
+            self.body.step(dt, self.app.tracker, 0.0, self.behavior.facing)
+            return
+        self._follow_delay = 0.0
+        same_surface = (
+            self.body.attached is not None
+            and leader.attached is not None
+            and self.body.attached.kind == leader.attached.kind
+            and self.body.attached.hwnd == leader.attached.hwnd
+            and self.body.attached.monitor_index == leader.attached.monitor_index
+        )
+        if not same_surface:
+            if leader.attached.kind == "taskbar":
+                monitor = self.app.tracker.monitor_by_index(leader.attached.monitor_index)
+                if monitor is not None and abs(self.body.y - leader.y) < 18:
+                    self.body.attach_taskbar(monitor, self.body.x)
+            elif leader.attached.kind == "window" and leader.attached.hwnd:
+                rect = self.app.tracker.get_window_rect(leader.attached.hwnd)
+                if rect is not None and abs(self.body.y - float(rect[1])) < 24:
+                    self.body.attach_window(rect, leader.attached.hwnd, self.body.x)
+            if self.body.attached is None:
+                self.body.step(dt, self.app.tracker, 0.0, self.behavior.facing)
+                return
+        dx = target_x - self.body.x
+        if abs(dx) > 10.0:
+            self.behavior.facing = "right" if dx > 0 else "left"
+            if self.behavior.state not in ("walk", "react", "land"):
+                self.behavior.transition("walk")
+            self.body.step(dt, self.app.tracker, walk, self.behavior.facing)
+            if (dx > 0 and self.body.x > target_x) or (dx < 0 and self.body.x < target_x):
+                self.body.x = target_x
+        else:
+            if self.behavior.state == "walk":
+                self.behavior.transition("idle")
+            self.behavior.facing = facing
+            self.body.step(dt, self.app.tracker, 0.0, self.behavior.facing)
+            # Ease the last few pixels so the parade keeps a soft lag.
+            blend = min(1.0, dt * 4.5)
+            self.body.x += (target_x - self.body.x) * blend
+            if self.body.attached is not None and self.body.attached.kind in ("window", "taskbar"):
+                self.body.y = self.body.surface_y + float(self.spec.y_offset)
+
+    def _on_grab_begin(self, x: int, y: int) -> None:
+        self.behavior.on_grab()
+        self.body.facing = self.behavior.facing
+        self.overlay.grab_ox, self.overlay.grab_oy = self.body.grab_offset()
+        self.body.begin_grab(x, y)
+
+    def _on_grab_move(self, x: int, y: int, vx: float, vy: float) -> None:
+        self.body.x = float(x)
+        self.body.y = float(y)
+        self.body.vx = float(vx)
+        self.body.vy = float(vy)
+        self.body.attached = None
+
+    def _on_grab_end(self, vx: float, vy: float) -> None:
+        self.body.facing = self.behavior.facing
+        self.body.release_throw(vx, vy)
+        self.behavior.on_release(True)
+
+    def _on_click(self) -> None:
+        self.behavior.on_click()
+
+    def _on_pet(self) -> None:
+        self.behavior.on_pet()
+
+    def _on_context(self, x: int, y: int) -> None:
+        self.app._open_menu(x, y)
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
