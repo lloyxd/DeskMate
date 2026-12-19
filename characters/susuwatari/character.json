@@ -1,0 +1,155 @@
+{
+  "schema_version": "1.0",
+  "id": "susuwatari",
+  "name": "Susuwatari",
+  "description": "Studio Ghibli soot sprite desktop companion",
+  "frame_size": [
+    96,
+    96
+  ],
+  "default_scale": 0.90,
+  "facing_default": "right",
+  "anchors": {
+    "foot_y": 76,
+    "sit_y": 68,
+    "grab_point": [
+      48,
+      44
+    ],
+    "peek_edge_x": 30
+  },
+  "states": {
+    "idle": {
+      "sprite": "sprites/idle.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": true,
+      "directional": false
+    },
+    "walk": {
+      "sprite": "sprites/walk.png",
+      "frames": 8,
+      "fps": 14,
+      "loop": true,
+      "directional": true
+    },
+    "sit": {
+      "sprite": "sprites/sit.png",
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "directional": false
+    },
+    "grab": {
+      "sprite": "sprites/grab.png",
+      "frames": 6,
+      "fps": 12,
+      "loop": true,
+      "directional": false
+    },
+    "fall": {
+      "sprite": "sprites/fall.png",
+      "frames": 8,
+      "fps": 12,
+      "loop": true,
+      "directional": false
+    },
+    "land": {
+      "sprite": "sprites/land.png",
+      "frames": 6,
+      "fps": 16,
+      "loop": false,
+      "directional": false
+    },
+    "peek": {
+      "sprite": "sprites/peek.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": true,
+      "directional": true
+    },
+    "react": {
+      "sprite": "sprites/react.png",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "directional": false
+    },
+    "sleep": {
+      "sprite": "sprites/sleep.png",
+      "frames": 8,
+      "fps": 5,
+      "loop": true,
+      "directional": false
+    }
+  },
+  "extensions": {
+    "custom_states": {
+      "hover_bob": {
+        "sprite": "sprites/hover_bob.png",
+        "frames": 8,
+        "fps": 8,
+        "loop": true,
+        "directional": false
+      },
+      "scatter_reform": {
+        "sprite": "sprites/scatter_reform.png",
+        "frames": 10,
+        "fps": 12,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle",
+        "crossfade": 0.06
+      },
+      "candy_carry": {
+        "sprite": "sprites/candy_carry.png",
+        "frames": 8,
+        "fps": 12,
+        "loop": true,
+        "directional": true
+      }
+    },
+    "app_triggers": [],
+    "idle_weights": {
+      "idle": 2.8,
+      "walk": 3.8,
+      "sit": 1.0,
+      "peek": 1.6,
+      "hover_bob": 2.2,
+      "candy_carry": 1.5,
+      "scatter_reform": 0.9
+    },
+    "animation": {
+      "preset": "soot_scurry",
+      "crossfade_duration": 0.10,
+      "walk_speed": 70,
+      "gravity_scale": 0.62,
+      "layers": {
+        "breathe": 0.55,
+        "idle_sway": 0.60,
+        "walk_bounce": 0.50,
+        "momentum_tilt": 1.25,
+        "grab_pendulum": 1.15,
+        "land_squash": 0.90,
+        "float_drift": 1.00,
+        "hop_squash": 1.25,
+        "jitter": 1.00
+      },
+      "state_overrides": {
+        "walk": {
+          "velocity_scale": 1.0
+        },
+        "fall": {
+          "layer_weights": {
+            "float_drift": 1.0,
+            "jitter": 0.35
+          }
+        },
+        "scatter_reform": {
+          "crossfade": 0.06,
+          "chain_next": "idle"
+        }
+      }
+    }
+  }
+}
