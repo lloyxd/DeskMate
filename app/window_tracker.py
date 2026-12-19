@@ -155,12 +155,19 @@ def monitor_for_x(x: float, monitors: list[MonitorArea]) -> MonitorArea | None:
 class WindowTracker:
     def __init__(self) -> None:
         self.ignored_hwnd = 0
+        self.ignored_hwnds: set[int] = set()
         self._monitors: list[MonitorArea] | None = None
         self._windows: list[TrackedWindow] | None = None
         self._peek: list[PeekEdge] | None = None
 
     def set_ignored_hwnd(self, hwnd: int) -> None:
         self.ignored_hwnd = int(hwnd or 0)
+        self.ignored_hwnds = {self.ignored_hwnd} if self.ignored_hwnd else set()
+
+    def set_ignored_hwnds(self, hwnds) -> None:
+        found = {int(hwnd) for hwnd in hwnds if hwnd}
+        self.ignored_hwnds = found
+        self.ignored_hwnd = next(iter(found), 0)
 
     def begin_frame(self) -> None:
         self._monitors = enumerate_monitors()
@@ -210,7 +217,7 @@ class WindowTracker:
             hwnd = int(win32gui.GetForegroundWindow() or 0)
         except win32gui.error:
             return False
-        if not hwnd or hwnd == self.ignored_hwnd:
+        if not hwnd or hwnd in self.ignored_hwnds or hwnd == self.ignored_hwnd:
             return False
         try:
             class_name = win32gui.GetClassName(hwnd) or ""
@@ -304,7 +311,7 @@ class WindowTracker:
 
     def _inspect(self, hwnd: int, z: int, monitors: list[MonitorArea]) -> TrackedWindow | None:
         hwnd = int(hwnd)
-        if hwnd == self.ignored_hwnd:
+        if hwnd == self.ignored_hwnd or hwnd in self.ignored_hwnds:
             return None
         if not win32gui.IsWindowVisible(hwnd) or win32gui.IsIconic(hwnd):
             return None
