@@ -59,7 +59,16 @@ def clamp_throw(vx: float, vy: float) -> tuple[float, float]:
 class Body:
     """Screen-space anchor for the feet, hips, grab point, or peek point."""
 
-    def __init__(self, frame_size, anchors, scale: float = 1.0, facing: str = "right", x: float = 0.0, y: float = 0.0):
+    def __init__(
+        self,
+        frame_size,
+        anchors,
+        scale: float = 1.0,
+        facing: str = "right",
+        x: float = 0.0,
+        y: float = 0.0,
+        gravity_scale: float = 1.0,
+    ):
         self.frame_size = (float(frame_size[0]), float(frame_size[1]))
         self.anchors = _normalize_anchors(anchors)
         self.scale = float(scale)
@@ -78,6 +87,7 @@ class Body:
         self.impact_speed = 0.0
         self.at_left_edge = False
         self.at_right_edge = False
+        self.gravity_scale = _positive_scale(gravity_scale, 1.0)
         self._span_left = 0.0
         self._span_right = 0.0
 
@@ -88,11 +98,13 @@ class Body:
     def set_scale(self, scale: float) -> None:
         self.scale = float(scale)
 
-    def adopt(self, frame_size, anchors, scale: float | None = None) -> None:
+    def adopt(self, frame_size, anchors, scale: float | None = None, gravity_scale: float | None = None) -> None:
         self.frame_size = (float(frame_size[0]), float(frame_size[1]))
         self.anchors = _normalize_anchors(anchors)
         if scale is not None:
             self.scale = float(scale)
+        if gravity_scale is not None:
+            self.gravity_scale = _positive_scale(gravity_scale, 1.0)
 
     def window_origin(self) -> tuple[float, float]:
         return anchor_to_origin(
@@ -303,7 +315,9 @@ class Body:
 
     def _integrate_free(self, dt: float, tracker) -> None:
         prev_y = self.y
-        self.vy = min(TERMINAL_VELOCITY, self.vy + GRAVITY * dt)
+        gravity = GRAVITY * self.gravity_scale
+        terminal = TERMINAL_VELOCITY * max(0.18, self.gravity_scale)
+        self.vy = min(terminal, self.vy + gravity * dt)
         self.x += self.vx * dt
         self.y += self.vy * dt
         monitors = list(tracker.monitors())
@@ -374,6 +388,16 @@ class Body:
             return mid, mid
         half = self.pixel_width * 0.5
         return left + half, right - half
+
+
+def _positive_scale(value: float, default: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if number != number or number <= 0.0:
+        return default
+    return number
 
 
 def _normalize_anchors(anchors: dict) -> dict:
