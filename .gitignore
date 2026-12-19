@@ -9,3 +9,4 @@ venv/
 *.log
 *.tmp
 settings.json
+_tools/studio3d/node_modules/
