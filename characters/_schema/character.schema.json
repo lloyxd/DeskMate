@@ -110,7 +110,13 @@
       "properties": {
         "custom_states": { "type": "object" },
         "app_triggers": { "type": "array" },
-        "idle_weights": { "type": "object" }
+        "idle_weights": { "type": "object" },
+        "animation": { "$ref": "#/definitions/animation" },
+        "companions": {
+          "type": "array",
+          "description": "Optional follower packs that trail this character when Show Companions is on.",
+          "items": { "$ref": "#/definitions/companion" }
+        }
       }
     }
   },
@@ -130,7 +136,78 @@
         "directional": {
           "type": "boolean",
           "description": "When true the engine may mirror the strip horizontally."
+        },
+        "time_scale": {
+          "type": "number",
+          "description": "Clip playback rate. Negative values play in reverse."
+        },
+        "ping_pong": {
+          "type": "boolean",
+          "description": "When true the clip reverses at each end instead of wrapping."
+        },
+        "crossfade": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds used when transitioning into this state."
+        },
+        "chain_next": {
+          "type": "string",
+          "description": "State to enter when this one-shot clip finishes."
+        },
+        "hold_seconds": {
+          "description": "How long a looping posture is held. A [min, max] pair is randomized.",
+          "oneOf": [
+            { "type": "number", "minimum": 0 },
+            {
+              "type": "array",
+              "items": { "type": "number", "minimum": 0 },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
+        },
+        "velocity_scale": {
+          "type": "number",
+          "description": "How strongly walk/fall/grab speed scales clip time_scale."
+        },
+        "layer_weights": {
+          "type": "object",
+          "description": "Per-state overrides for procedural motion layers.",
+          "additionalProperties": { "type": "number" }
         }
+      }
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": ["default", "heavy_plush", "energetic_waddle", "darting_hop", "soot_scurry"]
+        },
+        "crossfade_duration": { "type": "number", "minimum": 0 },
+        "walk_speed": { "type": "number", "exclusiveMinimum": 0 },
+        "gravity_scale": { "type": "number", "exclusiveMinimum": 0 },
+        "layers": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "state_overrides": {
+          "type": "object",
+          "additionalProperties": { "type": "object" }
+        }
+      }
+    },
+    "companion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "scale_ratio": { "type": "number", "exclusiveMinimum": 0 },
+        "follow_distance": { "type": "number", "minimum": 0 },
+        "follow_speed_ratio": { "type": "number", "exclusiveMinimum": 0 },
+        "y_offset": { "type": "number" }
       }
     }
   }
