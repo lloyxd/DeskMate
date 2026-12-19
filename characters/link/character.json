@@ -86,6 +86,37 @@
   "extensions": {
     "custom_states": {},
     "app_triggers": [],
-    "idle_weights": {}
+    "idle_weights": {},
+    "animation": {
+      "preset": "default",
+      "crossfade_duration": 0.22,
+      "walk_speed": 58,
+      "gravity_scale": 1.0,
+      "layers": {
+        "breathe": 1.0,
+        "idle_sway": 0.85,
+        "walk_bounce": 1.0,
+        "momentum_tilt": 1.0,
+        "grab_pendulum": 1.0,
+        "land_squash": 1.0,
+        "float_drift": 0.35,
+        "hop_squash": 0.15,
+        "jitter": 0.0
+      },
+      "state_overrides": {
+        "idle": {
+          "hold_seconds": [4.5, 7.5]
+        },
+        "walk": {
+          "velocity_scale": 0.9
+        },
+        "land": {
+          "crossfade": 0.08
+        },
+        "sleep": {
+          "crossfade": 0.45
+        }
+      }
+    }
   }
 }
