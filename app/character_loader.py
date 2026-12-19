@@ -48,6 +48,32 @@ class AnimState:
     images_left: list[Image.Image]
     bgra_right: list[bytes]
     bgra_left: list[bytes]
+    time_scale: float = 1.0
+    ping_pong: bool = False
+    crossfade: float | None = None
+    chain_next: str | None = None
+    hold_seconds: float | tuple[float, float] | None = None
+    velocity_scale: float | None = None
+    layer_weights: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class AnimationConfig:
+    preset: str = "default"
+    crossfade_duration: float = 0.22
+    walk_speed: float | None = None
+    gravity_scale: float = 1.0
+    layers: dict[str, float] = field(default_factory=dict)
+    state_overrides: dict[str, dict] = field(default_factory=dict)
+
+
+@dataclass
+class CompanionSpec:
+    id: str
+    scale_ratio: float = 0.72
+    follow_distance: float = 78.0
+    follow_speed_ratio: float = 1.08
+    y_offset: float = 0.0
 
 
 @dataclass
@@ -65,6 +91,10 @@ class Character:
     idle_weights: dict[str, float] = field(default_factory=dict)
     app_triggers: list[dict] = field(default_factory=list)
     source_dir: Path | None = None
+    animation: AnimationConfig = field(default_factory=AnimationConfig)
+    companions: list[CompanionSpec] = field(default_factory=list)
+    walk_speed: float | None = None
+    gravity_scale: float = 1.0
 
     def bgra_frame(self, state: str, index: int, facing: str) -> tuple[bytes, int, int]:
         anim = self.states.get(state) or self.states.get("idle")
@@ -75,6 +105,15 @@ class Character:
             frames = anim.bgra_right
         blob = frames[int(index) % len(frames)]
         return blob, self.pixel_size[0], self.pixel_size[1]
+
+    def rgba_frame(self, state: str, index: int, facing: str) -> Image.Image:
+        anim = self.states.get(state) or self.states.get("idle")
+        if anim is None:
+            raise CharacterLoadError(f"{self.id} has no drawable state")
+        frames = anim.images_left if facing == "left" else anim.images_right
+        if not frames:
+            frames = anim.images_right
+        return frames[int(index) % len(frames)]
 
     def icon_image(self) -> Image.Image:
         idle = self.states["idle"]
@@ -234,6 +273,11 @@ def write_minimal_pack(
             "app_triggers": list((extensions or {}).get("app_triggers") or []),
             "idle_weights": dict((extensions or {}).get("idle_weights") or {}),
         }
+        extra = extensions or {}
+        if isinstance(extra.get("animation"), dict):
+            data["extensions"]["animation"] = dict(extra["animation"])
+        if isinstance(extra.get("companions"), list):
+            data["extensions"]["companions"] = list(extra["companions"])
     (folder / "character.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return folder
 
@@ -253,6 +297,8 @@ def _build_character(folder: Path, data: dict, scale: float) -> Character:
     frame_size = _frame_size(data)
     pixel_size = _pixel_size(frame_size, scale)
     custom, weights, triggers = _extensions(data)
+    animation = _animation_config(data)
+    companions = _companions(data)
     state_specs: dict[str, dict] = {}
     for name, spec in data["states"].items():
         state_specs[str(name)] = spec
@@ -267,6 +313,7 @@ def _build_character(folder: Path, data: dict, scale: float) -> Character:
         name: _load_state(folder, name, spec, frame_size, pixel_size)
         for name, spec in state_specs.items()
     }
+    _apply_state_overrides(states, animation.state_overrides)
     facing = str(data.get("facing_default") or "right")
     if facing not in ("left", "right"):
         facing = "right"
@@ -284,6 +331,10 @@ def _build_character(folder: Path, data: dict, scale: float) -> Character:
         idle_weights=weights,
         app_triggers=triggers,
         source_dir=folder,
+        animation=animation,
+        companions=companions,
+        walk_speed=animation.walk_speed,
+        gravity_scale=animation.gravity_scale,
     )
 
 
@@ -332,6 +383,13 @@ def _load_state(folder: Path, name: str, spec: dict, frame_size: tuple[int, int]
         images_left=images_left,
         bgra_right=bgra_right,
         bgra_left=bgra_left,
+        time_scale=_optional_float(spec.get("time_scale"), 1.0) or 1.0,
+        ping_pong=bool(spec.get("ping_pong", False)),
+        crossfade=_optional_float(spec.get("crossfade"), None),
+        chain_next=_optional_state_name(spec.get("chain_next")),
+        hold_seconds=_hold_seconds(spec.get("hold_seconds")),
+        velocity_scale=_optional_float(spec.get("velocity_scale"), None),
+        layer_weights=_float_map(spec.get("layer_weights")),
     )
 
 
@@ -402,6 +460,138 @@ def _extensions(data: dict) -> tuple[dict, dict[str, float], list[dict]]:
                 clean_weights[str(key)] = number
     clean_triggers = [item for item in triggers if isinstance(item, dict)] if isinstance(triggers, list) else []
     return {str(key): value for key, value in custom.items()}, clean_weights, clean_triggers
+
+
+def _apply_state_overrides(states: dict[str, AnimState], overrides: dict[str, dict]) -> None:
+    for name, raw in overrides.items():
+        spec = states.get(name)
+        if spec is None or not isinstance(raw, dict):
+            continue
+        if "time_scale" in raw:
+            spec.time_scale = _optional_float(raw.get("time_scale"), spec.time_scale) or spec.time_scale
+        if "ping_pong" in raw:
+            spec.ping_pong = bool(raw.get("ping_pong"))
+        if "crossfade" in raw:
+            spec.crossfade = _optional_float(raw.get("crossfade"), spec.crossfade)
+        if "chain_next" in raw:
+            spec.chain_next = _optional_state_name(raw.get("chain_next"))
+        if "hold_seconds" in raw:
+            spec.hold_seconds = _hold_seconds(raw.get("hold_seconds"))
+        if "velocity_scale" in raw:
+            spec.velocity_scale = _optional_float(raw.get("velocity_scale"), spec.velocity_scale)
+        if "layer_weights" in raw:
+            spec.layer_weights = _float_map(raw.get("layer_weights"))
+
+
+def _animation_config(data: dict) -> AnimationConfig:
+    raw = data.get("extensions", None)
+    block = raw.get("animation") if isinstance(raw, dict) else None
+    if not isinstance(block, dict):
+        return AnimationConfig()
+    preset = str(block.get("preset") or "default").strip() or "default"
+    crossfade = _optional_float(block.get("crossfade_duration"), 0.22)
+    if crossfade is None or crossfade < 0:
+        crossfade = 0.22
+    walk_speed = _optional_float(block.get("walk_speed"), None)
+    if walk_speed is not None and walk_speed <= 0:
+        walk_speed = None
+    gravity = _optional_float(block.get("gravity_scale"), 1.0)
+    if gravity is None or gravity <= 0:
+        gravity = 1.0
+    overrides_raw = block.get("state_overrides") or {}
+    overrides: dict[str, dict] = {}
+    if isinstance(overrides_raw, dict):
+        for key, value in overrides_raw.items():
+            if isinstance(value, dict):
+                overrides[str(key)] = dict(value)
+    return AnimationConfig(
+        preset=preset,
+        crossfade_duration=float(crossfade),
+        walk_speed=walk_speed,
+        gravity_scale=float(gravity),
+        layers=_float_map(block.get("layers")),
+        state_overrides=overrides,
+    )
+
+
+def _companions(data: dict) -> list[CompanionSpec]:
+    raw = data.get("extensions", None)
+    items = raw.get("companions") if isinstance(raw, dict) else None
+    if not isinstance(items, list):
+        return []
+    found: list[CompanionSpec] = []
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        companion_id = str(item.get("id") or "").strip()
+        if not companion_id or companion_id in seen:
+            continue
+        seen.add(companion_id)
+        scale_ratio = _optional_float(item.get("scale_ratio"), 0.72) or 0.72
+        follow_distance = _optional_float(item.get("follow_distance"), 78.0)
+        follow_speed = _optional_float(item.get("follow_speed_ratio"), 1.08) or 1.08
+        y_offset = _optional_float(item.get("y_offset"), 0.0) or 0.0
+        if follow_distance is None or follow_distance < 0:
+            follow_distance = 78.0
+        found.append(
+            CompanionSpec(
+                id=companion_id,
+                scale_ratio=max(0.15, float(scale_ratio)),
+                follow_distance=float(follow_distance),
+                follow_speed_ratio=max(0.2, float(follow_speed)),
+                y_offset=float(y_offset),
+            )
+        )
+    return found
+
+
+def _optional_float(value: object, default: float | None) -> float | None:
+    if value is None:
+        return default
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    if number != number:
+        return default
+    return number
+
+
+def _optional_state_name(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    name = value.strip()
+    return name or None
+
+
+def _hold_seconds(value: object) -> float | tuple[float, float] | None:
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)) and len(value) >= 2:
+        lo = _optional_float(value[0], None)
+        hi = _optional_float(value[1], None)
+        if lo is None or hi is None:
+            return None
+        if hi < lo:
+            lo, hi = hi, lo
+        return (max(0.0, lo), max(0.0, hi))
+    number = _optional_float(value, None)
+    if number is None:
+        return None
+    return max(0.0, number)
+
+
+def _float_map(value: object) -> dict[str, float]:
+    clean: dict[str, float] = {}
+    if not isinstance(value, dict):
+        return clean
+    for key, item in value.items():
+        number = _optional_float(item, None)
+        if number is None:
+            continue
+        clean[str(key)] = number
+    return clean
 
 
 def _anchors(data: dict) -> dict:
