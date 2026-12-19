@@ -74,6 +74,7 @@ class Settings:
         self.hide_in_fullscreen = True
         self.start_with_windows = False
         self.hidden = False
+        self.show_companions = True
 
     def to_dict(self) -> dict:
         return {
@@ -84,6 +85,7 @@ class Settings:
             "hide_in_fullscreen": self.hide_in_fullscreen,
             "start_with_windows": self.start_with_windows,
             "hidden": self.hidden,
+            "show_companions": self.show_companions,
         }
 
     def save(self) -> None:
@@ -121,6 +123,7 @@ class Settings:
         self.hide_in_fullscreen = _pick_bool(raw, "hide_in_fullscreen", self.hide_in_fullscreen)
         self.start_with_windows = _pick_bool(raw, "start_with_windows", self.start_with_windows)
         self.hidden = _pick_bool(raw, "hidden", self.hidden)
+        self.show_companions = _pick_bool(raw, "show_companions", self.show_companions)
 
 
 def _valid_scale(value: object) -> bool:
