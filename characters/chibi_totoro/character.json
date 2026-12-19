@@ -1,0 +1,206 @@
+{
+  "schema_version": "1.0",
+  "id": "chibi_totoro",
+  "name": "Chibi-Totoro",
+  "description": "Small white Totoro with a miniature bundle, darting hop-and-freeze desktop companion.",
+  "frame_size": [
+    160,
+    160
+  ],
+  "default_scale": 0.65,
+  "facing_default": "right",
+  "anchors": {
+    "foot_y": 149,
+    "sit_y": 125,
+    "grab_point": [
+      80,
+      58
+    ],
+    "peek_edge_x": 48
+  },
+  "states": {
+    "idle": {
+      "sprite": "sprites/idle.png",
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "directional": false
+    },
+    "walk": {
+      "sprite": "sprites/walk.png",
+      "frames": 9,
+      "fps": 12,
+      "loop": true,
+      "directional": true
+    },
+    "sit": {
+      "sprite": "sprites/sit.png",
+      "frames": 8,
+      "fps": 6,
+      "loop": true,
+      "directional": false
+    },
+    "grab": {
+      "sprite": "sprites/grab.png",
+      "frames": 6,
+      "fps": 12,
+      "loop": true,
+      "directional": false
+    },
+    "fall": {
+      "sprite": "sprites/fall.png",
+      "frames": 8,
+      "fps": 12,
+      "loop": true,
+      "directional": false
+    },
+    "land": {
+      "sprite": "sprites/land.png",
+      "frames": 6,
+      "fps": 14,
+      "loop": false,
+      "directional": false
+    },
+    "peek": {
+      "sprite": "sprites/peek.png",
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "directional": true
+    },
+    "react": {
+      "sprite": "sprites/react.png",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "directional": false
+    },
+    "sleep": {
+      "sprite": "sprites/sleep.png",
+      "frames": 8,
+      "fps": 4,
+      "loop": true,
+      "directional": false
+    }
+  },
+  "extensions": {
+    "custom_states": {
+      "statue_freeze": {
+        "sprite": "sprites/statue_freeze.png",
+        "frames": 6,
+        "fps": 8,
+        "loop": true,
+        "directional": false
+      },
+      "burst_scurry": {
+        "sprite": "sprites/burst_scurry.png",
+        "frames": 8,
+        "fps": 16,
+        "loop": true,
+        "directional": true
+      },
+      "fade_sneak": {
+        "sprite": "sprites/fade_sneak.png",
+        "frames": 8,
+        "fps": 8,
+        "loop": true,
+        "directional": true
+      }
+    },
+    "app_triggers": [],
+    "idle_weights": {
+      "idle": 2.5,
+      "walk": 3.0,
+      "sit": 1.0,
+      "peek": 2.0,
+      "statue_freeze": 1.8,
+      "burst_scurry": 1.0,
+      "fade_sneak": 0.9
+    },
+    "animation": {
+      "preset": "darting_hop",
+      "crossfade_duration": 0.12,
+      "walk_speed": 64,
+      "gravity_scale": 0.88,
+      "layers": {
+        "breathe": 0.7,
+        "idle_sway": 1.1,
+        "walk_bounce": 0.7,
+        "momentum_tilt": 1.2,
+        "grab_pendulum": 1.1,
+        "land_squash": 0.95,
+        "float_drift": 0.45,
+        "hop_squash": 1.15,
+        "jitter": 0.2
+      },
+      "state_overrides": {
+        "idle": {
+          "hold_seconds": [
+            1.6,
+            3.4
+          ]
+        },
+        "walk": {
+          "velocity_scale": 1.0,
+          "hold_seconds": [
+            1.4,
+            3.0
+          ]
+        },
+        "sit": {
+          "hold_seconds": [
+            2.2,
+            4.5
+          ]
+        },
+        "peek": {
+          "hold_seconds": [
+            1.6,
+            3.2
+          ]
+        },
+        "statue_freeze": {
+          "crossfade": 0.07,
+          "hold_seconds": [
+            0.8,
+            1.8
+          ],
+          "layer_weights": {
+            "breathe": 0.08,
+            "idle_sway": 0.05,
+            "jitter": 0.0
+          }
+        },
+        "burst_scurry": {
+          "time_scale": 1.15,
+          "hold_seconds": [
+            0.7,
+            1.4
+          ],
+          "velocity_scale": 1.1
+        },
+        "fade_sneak": {
+          "hold_seconds": [
+            1.5,
+            2.8
+          ],
+          "time_scale": 0.95
+        },
+        "land": {
+          "chain_next": "idle",
+          "crossfade": 0.06
+        },
+        "react": {
+          "crossfade": 0.08
+        },
+        "sleep": {
+          "hold_seconds": [
+            6.0,
+            12.0
+          ],
+          "time_scale": 0.8
+        }
+      }
+    }
+  }
+}
