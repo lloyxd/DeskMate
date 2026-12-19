@@ -52,6 +52,28 @@ Create `characters/<id>/character.json` and a `sprites/` folder next to it. Shee
 - `custom_states` adds animations with the same fields as a core state.
 - `idle_weights` biases what they do after sitting still (`idle`, `walk`, `sit`, `peek`, or a custom looping state).
 - `app_triggers` matches the foreground process file name and/or a window title substring and holds a looping state while it matches.
+- `animation` selects a motion preset and optional clip overrides. Packs without this block still get the `"default"` fluid layers.
+- `companions` lists follower packs that trail the leader when **Show Companions** is on.
+
+Optional `extensions.animation` / `extensions.companions`:
+
+```json
+"animation": {
+  "preset": "default",
+  "crossfade_duration": 0.22,
+  "walk_speed": 58,
+  "gravity_scale": 1.0,
+  "layers": { "breathe": 1.0, "idle_sway": 0.85 },
+  "state_overrides": {
+    "idle": { "ping_pong": true, "time_scale": 0.9 }
+  }
+},
+"companions": [
+  { "id": "chu_totoro", "scale_ratio": 0.72, "follow_distance": 78, "follow_speed_ratio": 1.08, "y_offset": 0 }
+]
+```
+
+Presets: `default`, `heavy_plush`, `energetic_waddle`, `darting_hop`, `soot_scurry`. Any state may also set `time_scale`, `ping_pong`, `crossfade`, `chain_next`, `hold_seconds` (number or `[min, max]`), `velocity_scale`, and `layer_weights`.
 
 ```json
 {
