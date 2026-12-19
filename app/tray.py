@@ -28,6 +28,7 @@ class MenuState:
     always_on_top: bool
     hide_in_fullscreen: bool
     start_with_windows: bool
+    show_companions: bool = True
 
 
 class TrayIcon:
@@ -163,6 +164,7 @@ def _build_menu(state: MenuState) -> tuple[int, dict[int, str]]:
 
     add(menu, "Always on Top", "toggle-top", checked=state.always_on_top)
     add(menu, "Hide in Fullscreen", "toggle-fullscreen", checked=state.hide_in_fullscreen)
+    add(menu, "Show Companions", "toggle-companions", checked=state.show_companions)
     add(menu, "Start with Windows", "toggle-startup", checked=state.start_with_windows)
     win32gui.AppendMenu(menu, win32con.MF_SEPARATOR, 0, "")
     add(menu, "Quit", "quit")
