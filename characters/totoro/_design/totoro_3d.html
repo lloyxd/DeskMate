@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3D Oh-Totoro Studio Renderer</title>
+<style>html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+import {
+  THREE,
+  createFurBumpTexture,
+  createGhibliMaterial,
+  addOutline,
+  buildSculptedBodyGeometry,
+  buildPinchedEarGeometry,
+  buildLoftedTubeGeometry,
+  buildLeafCanopyGeometry,
+  createLeafTexture,
+  buildEyeAssembly,
+  createStudio,
+  uploadFrame,
+  signalDone,
+  signalError,
+} from '/_tools/studio3d/ghibli3d.js';
+
+/* -------------------------------------------------------------------------- */
+/*  High-res painted UV texture for Oh-Totoro's coat, feathered cream belly,  */
+/*  and three organic arched brown chevrons (matching Totoro/1.jpg).          */
+/* -------------------------------------------------------------------------- */
+function createTotoroBodyTexture(size = 1024) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // 1. Warm grey-brown Studio Ghibli plush fur base (#9A8577 sunlit base; cel shader gives deep #493836 shadow)
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, size);
+  bgGrad.addColorStop(0.0, '#8A766A');
+  bgGrad.addColorStop(0.25, '#9F8A7B');
+  bgGrad.addColorStop(0.72, '#927D70');
+  bgGrad.addColorStop(1.0, '#746055');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle painted fur-grain vertical brushwork
+  for (let i = 0; i < 2400; i++) {
+    const rx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+    const ry = ((Math.sin(i * 78.233) * 29751.123) % 1 + 1) % 1;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,244,232,0.055)' : 'rgba(54,40,36,0.065)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(rx * size, ry * size);
+    ctx.lineTo(rx * size + (rx - 0.5) * 3, ry * size + 14);
+    ctx.stroke();
+  }
+
+  // 2. Feathered cream belly patch centered at u=0.5 (front +Z), v in [0.06..0.66]
+  // Note: Canvas y=0 is v=1 (top of head), y=size is v=0 (bottom).
+  const cx = size * 0.5;
+  const cy = size * 0.64; // v = 0.36
+  const rxB = size * 0.225;
+  const ryB = size * 0.275;
+
+  // Draw feathered fur-edge polygon around the cream belly ellipse
+  ctx.save();
+  ctx.beginPath();
+  const steps = 160;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    // Slight teardrop fullness at bottom of belly
+    const lowerWide = 1.0 + 0.08 * Math.max(0, Math.sin(a));
+    // Feathered fur-tuft锯齿 wave along crest & sides (matching Totoro/1.jpg)
+    const tuft = Math.sin(a * 34.0) * 0.018 + Math.sin(a * 62.0 + 1.1) * 0.009;
+    const px = cx + Math.cos(a) * rxB * lowerWide * (1.0 + tuft);
+    const py = cy + Math.sin(a) * ryB * (1.0 + tuft * 1.1);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+
+  const bellyGrad = ctx.createRadialGradient(cx + 28, cy - 44, 24, cx, cy, ryB * 1.12);
+  bellyGrad.addColorStop(0.0, '#FFF8EE');
+  bellyGrad.addColorStop(0.65, '#F5E9D9');
+  bellyGrad.addColorStop(1.0, '#E3D0BE');
+  ctx.fillStyle = bellyGrad;
+  ctx.fill();
+
+  // Subtle warm ink outline around belly crest (like Totoro/1.jpg)
+  ctx.strokeStyle = 'rgba(72, 52, 46, 0.36)';
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+
+  // 3. Three iconic Studio Ghibli curved belly chevrons (arched crescents, matching Totoro/1.jpg!)
+  function drawChevron(x, y, w, h, tilt) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.beginPath();
+    ctx.moveTo(-w, h * 0.65);
+    ctx.quadraticCurveTo(-w * 0.18, -h * 0.65, 0, -h * 0.65);
+    ctx.quadraticCurveTo(w * 0.18, -h * 0.65, w, h * 0.65);
+    ctx.quadraticCurveTo(w * 0.88, h * 0.88, w * 0.62, h * 0.52);
+    ctx.quadraticCurveTo(0, -h * 0.05, -w * 0.62, h * 0.52);
+    ctx.quadraticCurveTo(-w * 0.88, h * 0.88, -w, h * 0.65);
+    ctx.closePath();
+    ctx.fillStyle = '#9D7F70';
+    ctx.fill();
+    ctx.strokeStyle = '#533B33';
+    ctx.lineWidth = 4.0;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const chevY = cy - ryB * 0.56;
+  drawChevron(cx, chevY - 6, 46, 36, 0.0);
+  drawChevron(cx - 94, chevY + 14, 42, 33, -0.14);
+  drawChevron(cx + 94, chevY + 14, 42, 33, 0.14);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Build Rigged 3D Oh-Totoro Character                                       */
+/* -------------------------------------------------------------------------- */
+function buildTotoroRig() {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group(); // pivoted at feet (y=0) for squash/stretch & lean
+  root.add(bodyPivot);
+
+  const furBump = createFurBumpTexture(256, 3.0, 0.9);
+  const bodyTex = createTotoroBodyTexture(1024);
+
+  const coatBodyMat = createGhibliMaterial({
+    color: 0xffffff,
+    map: bodyTex,
+    shadowTint: 0x453233,
+    rimColor: 0xffeeda,
+    rimStrength: 0.22,
+    celSoftness: 0.15,
+    celThreshold: 0.22,
+    roughness: 0.86,
+    sheen: 0.65,
+    sheenColor: 0xf0dfd0,
+    bumpMap: furBump,
+    bumpScale: 0.012,
+  });
+
+  const coatPartMat = createGhibliMaterial({
+    color: 0x978275,
+    shadowTint: 0x443233,
+    rimColor: 0xffeeda,
+    rimStrength: 0.22,
+    celSoftness: 0.15,
+    celThreshold: 0.22,
+    roughness: 0.86,
+    sheen: 0.65,
+    sheenColor: 0xead9ca,
+    bumpMap: furBump,
+    bumpScale: 0.012,
+  });
+
+  const earMat = createGhibliMaterial({
+    color: 0x625049,
+    shadowTint: 0x332624,
+    rimColor: 0xdcc6b8,
+    rimStrength: 0.20,
+    celSoftness: 0.14,
+    celThreshold: 0.18,
+    roughness: 0.88,
+    sheen: 0.55,
+    bumpMap: furBump,
+    bumpScale: 0.012,
+  });
+
+  const clawMat = createGhibliMaterial({
+    color: 0xb99a86,
+    shadowTint: 0x5c463b,
+    rimStrength: 0.14,
+    roughness: 0.65,
+  });
+
+  const darkMat = createGhibliMaterial({
+    color: 0x261d1a,
+    shadowTint: 0x150f0d,
+    rimStrength: 0.12,
+    roughness: 0.55,
+  });
+
+  // 1. Sculpted Plush Totoro Body — broad plump rounded dome head + wide pear belly (Totoro/1.jpg!)
+  const bodyGeom = buildSculptedBodyGeometry({
+    height: 1.92,
+    bellyBulge: 0.14,
+    backFlatness: 0.05,
+    cheekBulge: 0.06,
+    furFlare: 0.004,
+    radialSegments: 96,
+    heightSegments: 72,
+    radiusFn: (v) => {
+      // Smooth broad dome at top (v=0.8..1.0), plump lower belly (v=0.2..0.55)
+      const dome = Math.pow(Math.sin(v * Math.PI), 0.58);
+      // Slight gentle taper from broad belly (1.06) to broad friendly head (0.80)
+      const taper = 1.06 - 0.24 * Math.pow(v, 1.35);
+      const bellyFull = 1.0 + 0.12 * Math.exp(-Math.pow((v - 0.34) / 0.28, 2));
+      return Math.max(0.004, dome * taper * bellyFull * 0.78);
+    },
+  });
+  const bodyMesh = new THREE.Mesh(bodyGeom, coatBodyMat);
+  bodyMesh.position.y = 0.06;
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  addOutline(bodyMesh, 0.018, 0x2b201b);
+  bodyPivot.add(bodyMesh);
+
+  // Subtle top-of-head crown fur tuft seated flush in dome
+  const tuftGeom = new THREE.ConeGeometry(0.045, 0.11, 12);
+  for (const [tx, ty, tz, rz] of [
+    [-0.03, 1.97, 0.05, 0.22],
+    [0.03, 1.96, 0.03, -0.28],
+  ]) {
+    const tuft = new THREE.Mesh(tuftGeom, earMat);
+    tuft.position.set(tx, ty, tz);
+    tuft.rotation.z = rz;
+    bodyPivot.add(tuft);
+  }
+
+  // 2. Pinched-base 3D Ears seated flush into the broad rounded crown
+  const earGeom = buildPinchedEarGeometry({
+    height: 0.62,
+    maxWidth: 0.165,
+    depth: 0.105,
+    pinch: 0.46,
+  });
+  const earLPivot = new THREE.Group();
+  earLPivot.position.set(-0.30, 1.78, 0.02);
+  const earLMesh = new THREE.Mesh(earGeom, earMat);
+  earLMesh.castShadow = true;
+  earLMesh.receiveShadow = true;
+  addOutline(earLMesh, 0.014, 0x261c18);
+  earLPivot.add(earLMesh);
+  bodyPivot.add(earLPivot);
+
+  const earRPivot = new THREE.Group();
+  earRPivot.position.set(0.30, 1.78, 0.02);
+  const earRMesh = new THREE.Mesh(earGeom, earMat);
+  earRMesh.castShadow = true;
+  earRMesh.receiveShadow = true;
+  addOutline(earRMesh, 0.014, 0x261c18);
+  earRPivot.add(earRMesh);
+  bodyPivot.add(earRPivot);
+
+  // 3. Expressive 3D Face Assembly (seated flush on the broad plush front face!)
+  const faceGroup = new THREE.Group();
+  bodyPivot.add(faceGroup);
+
+  const eyeL = buildEyeAssembly({ radius: 0.112, lidColor: 0x978275, lidShadow: 0x453233, pupilScale: 0.42 });
+  eyeL.root.position.set(-0.26, 1.54, 0.525);
+  eyeL.root.rotation.y = -0.26;
+  faceGroup.add(eyeL.root);
+
+  const eyeR = buildEyeAssembly({ radius: 0.112, lidColor: 0x978275, lidShadow: 0x453233, pupilScale: 0.42 });
+  eyeR.root.position.set(0.26, 1.54, 0.525);
+  eyeR.root.rotation.y = 0.26;
+  faceGroup.add(eyeR.root);
+
+  // Broad triangular-oval black nose + soft brow accent bar above it (Totoro/1.jpg)
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.086, 22, 18), darkMat);
+  nose.scale.set(1.26, 0.56, 0.68);
+  nose.position.set(0, 1.49, 0.635);
+  faceGroup.add(nose);
+
+  const noseBrow = new THREE.Mesh(
+    buildLoftedTubeGeometry(
+      [new THREE.Vector3(-0.082, 1.552, 0.61), new THREE.Vector3(0, 1.572, 0.632), new THREE.Vector3(0.082, 1.552, 0.61)],
+      (t) => 0.015 * Math.sin(t * Math.PI) + 0.005,
+      12,
+      8
+    ),
+    darkMat
+  );
+  faceGroup.add(noseBrow);
+
+  // Mouth variants (calm, grin, yawn, wonder)
+  const mouthCalm = new THREE.Mesh(
+    buildLoftedTubeGeometry(
+      [new THREE.Vector3(-0.065, 1.36, 0.695), new THREE.Vector3(0, 1.375, 0.71), new THREE.Vector3(0.065, 1.36, 0.695)],
+      () => 0.013,
+      10,
+      8
+    ),
+    darkMat
+  );
+  faceGroup.add(mouthCalm);
+
+  // Huge Cheshire crescent grin with gleaming white teeth
+  const mouthGrin = new THREE.Group();
+  const grinArc = new THREE.Mesh(
+    new THREE.SphereGeometry(0.25, 24, 16, 0, Math.PI, Math.PI * 0.42, Math.PI * 0.42),
+    new THREE.MeshStandardMaterial({ color: 0xfbf7ef, roughness: 0.35 })
+  );
+  grinArc.scale.set(1.22, 0.68, 0.55);
+  grinArc.position.set(0, 1.42, 0.62);
+  addOutline(grinArc, 0.014, 0x261c17);
+  mouthGrin.add(grinArc);
+  for (const tx of [-0.14, -0.05, 0.05, 0.14]) {
+    const tLine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.006, 0.006, 0.11, 6),
+      new THREE.MeshBasicMaterial({ color: 0x33241e })
+    );
+    tLine.position.set(tx, 1.35, 0.75 - Math.abs(tx) * 0.16);
+    mouthGrin.add(tLine);
+  }
+  mouthGrin.visible = false;
+  faceGroup.add(mouthGrin);
+
+  // Deep cavern yawn/roar mouth with tongue
+  const mouthYawn = new THREE.Group();
+  const cavern = new THREE.Mesh(
+    new THREE.SphereGeometry(0.20, 24, 20),
+    new THREE.MeshStandardMaterial({ color: 0x2d1816, roughness: 0.9 })
+  );
+  cavern.scale.set(1.18, 1.24, 0.52);
+  cavern.position.set(0, 1.32, 0.67);
+  addOutline(cavern, 0.015, 0x1e1310);
+  mouthYawn.add(cavern);
+  const tongue = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 18, 14),
+    createGhibliMaterial({ color: 0xd06d65, shadowTint: 0x7c3631, roughness: 0.55 })
+  );
+  tongue.scale.set(1.15, 0.65, 0.55);
+  tongue.position.set(0, 1.21, 0.72);
+  mouthYawn.add(tongue);
+  mouthYawn.visible = false;
+  faceGroup.add(mouthYawn);
+
+  // Cute round wonder "O" mouth
+  const mouthWonder = new THREE.Mesh(
+    new THREE.SphereGeometry(0.056, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0x38211d, roughness: 0.85 })
+  );
+  mouthWonder.scale.set(0.9, 1.15, 0.5);
+  mouthWonder.position.set(0, 1.35, 0.705);
+  addOutline(mouthWonder, 0.010, 0x221612);
+  mouthWonder.visible = false;
+  faceGroup.add(mouthWonder);
+
+  // 4. Curved Tapered 3D Whiskers (3 per cheek)
+  function buildWhiskerSet(side) {
+    const g = new THREE.Group();
+    g.position.set(side * 0.48, 1.44, 0.54);
+    const specs = [
+      [0.05, 0.14, -0.05],
+      [0.0, 0.02, -0.03],
+      [-0.05, -0.08, -0.05],
+    ];
+    for (const [y0, y1, z1] of specs) {
+      const pts = [
+        new THREE.Vector3(0, y0, 0),
+        new THREE.Vector3(side * 0.28, (y0 + y1) * 0.55, 0.04),
+        new THREE.Vector3(side * 0.56, y1, z1),
+      ];
+      const wMesh = new THREE.Mesh(
+        buildLoftedTubeGeometry(pts, (t) => 0.015 * (1.0 - t * 0.72), 14, 8),
+        darkMat
+      );
+      wMesh.castShadow = true;
+      g.add(wMesh);
+    }
+    return g;
+  }
+  const whiskerL = buildWhiskerSet(-1);
+  const whiskerR = buildWhiskerSet(1);
+  faceGroup.add(whiskerL, whiskerR);
+
+  // 5. Sculpted Plush 3D Arms + Claws
+  function buildArm(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.62, 1.24, 0.10);
+    // Arm extends smoothly downward from shoulder pivot (y=0 -> y=-0.62)
+    const pts = [
+      new THREE.Vector3(0, 0.04, 0),
+      new THREE.Vector3(side * 0.14, -0.22, 0.04),
+      new THREE.Vector3(side * 0.11, -0.48, 0.09),
+      new THREE.Vector3(side * 0.04, -0.60, 0.11),
+    ];
+    const armGeom = buildLoftedTubeGeometry(
+      pts,
+      (t) => {
+        if (t < 0.15) return 0.21 * (0.85 + t);
+        if (t > 0.85) return 0.14 * Math.cos(((t - 0.85) / 0.15) * Math.PI * 0.45);
+        return 0.20 - t * 0.055;
+      },
+      22,
+      20
+    );
+    const mesh = new THREE.Mesh(armGeom, coatPartMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    addOutline(mesh, 0.019, 0x2b201b);
+    pivot.add(mesh);
+
+    // 3 tiny sculpted claws at paw tip
+    const pawTip = new THREE.Group();
+    pawTip.position.set(side * 0.04, -0.62, 0.11);
+    for (const ox of [-0.045, 0, 0.045]) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.020, 0.075, 10), clawMat);
+      claw.position.set(ox, -0.025, 0.025);
+      claw.rotation.x = Math.PI + 0.35;
+      claw.rotation.z = -ox * 2.2;
+      pawTip.add(claw);
+    }
+    pivot.add(pawTip);
+    return { pivot, pawTip };
+  }
+  const armL = buildArm(-1);
+  const armR = buildArm(1);
+  bodyPivot.add(armL.pivot, armR.pivot);
+
+  // 6. Lush Curved 3D Leaf Umbrella (attached to right paw OR held overhead!)
+  const leafAnchor = new THREE.Group();
+  bodyPivot.add(leafAnchor);
+
+  const leafPivot = new THREE.Group();
+  leafAnchor.add(leafPivot);
+
+  const stemMat = createGhibliMaterial({
+    color: 0x5c963b,
+    shadowTint: 0x2e501b,
+    roughness: 0.72,
+    rimStrength: 0.16,
+  });
+  const stemPts = [
+    new THREE.Vector3(0.0, -0.22, 0.0),
+    new THREE.Vector3(0.03, 0.18, 0.02),
+    new THREE.Vector3(0.05, 0.62, -0.02),
+    new THREE.Vector3(-0.08, 1.06, -0.04),
+  ];
+  const stemMesh = new THREE.Mesh(
+    buildLoftedTubeGeometry(stemPts, (t) => 0.026 * (1.0 - t * 0.25), 20, 10),
+    stemMat
+  );
+  stemMesh.castShadow = true;
+  addOutline(stemMesh, 0.008, 0x243b15);
+  leafPivot.add(stemMesh);
+
+  const canopyPivot = new THREE.Group();
+  canopyPivot.position.set(-0.76, 1.12, -0.04);
+  const leafTex = createLeafTexture(512);
+  const canopyMat = createGhibliMaterial({
+    color: 0xffffff,
+    map: leafTex,
+    shadowTint: 0x2b501a,
+    rimColor: 0xdff5a4,
+    rimStrength: 0.28,
+    celSoftness: 0.18,
+    celThreshold: 0.20,
+    roughness: 0.58,
+    sheen: 0.35,
+    side: THREE.DoubleSide,
+  });
+  const canopyGeom = buildLeafCanopyGeometry({ length: 1.62, width: 0.90, arch: 0.24, cup: 0.14 });
+  const canopyMesh = new THREE.Mesh(canopyGeom, canopyMat);
+  canopyMesh.castShadow = true;
+  canopyMesh.receiveShadow = true;
+  addOutline(canopyMesh, 0.016, 0x233915);
+  canopyPivot.add(canopyMesh);
+  leafPivot.add(canopyPivot);
+
+  // Glossy bright sky-blue 3D raindrops for rain_listen & happy_bounce
+  const dropGroup = new THREE.Group();
+  const dropMat = new THREE.MeshStandardMaterial({
+    color: 0xc8f0ff,
+    emissive: 0x6ec6f5,
+    emissiveIntensity: 0.42,
+    roughness: 0.12,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const drops = [];
+  for (let i = 0; i < 4; i++) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 12), dropMat);
+    drop.scale.set(0.75, 1.35, 0.75);
+    dropGroup.add(drop);
+    drops.push(drop);
+  }
+  dropGroup.visible = false;
+  canopyPivot.add(dropGroup);
+
+  // 7. Stubby Clawed 3D Feet
+  function buildFoot(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.35, 0.11, 0.18);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.185, 22, 18), earMat);
+    pad.scale.set(1.12, 0.56, 1.32);
+    pad.castShadow = true;
+    pad.receiveShadow = true;
+    addOutline(pad, 0.017, 0x241a16);
+    pivot.add(pad);
+    for (const ox of [-0.075, 0, 0.075]) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.085, 10), clawMat);
+      claw.position.set(ox, -0.025, 0.24);
+      claw.rotation.x = Math.PI * 0.52;
+      claw.rotation.z = -ox * 1.4;
+      pivot.add(claw);
+    }
+    return pivot;
+  }
+  const footL = buildFoot(-1);
+  const footR = buildFoot(1);
+  bodyPivot.add(footL, footR);
+
+  // 8. Plush Rounded 3D Tail in Back
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.30, -0.62);
+  const tailGeom = buildLoftedTubeGeometry(
+    [
+      new THREE.Vector3(0, 0.04, 0.08),
+      new THREE.Vector3(0, -0.04, -0.24),
+      new THREE.Vector3(0, -0.08, -0.50),
+    ],
+    (t) => 0.19 * Math.sin(Math.pow(t, 0.55) * Math.PI * 0.85) + 0.09,
+    18,
+    18
+  );
+  const tailMesh = new THREE.Mesh(tailGeom, coatPartMat);
+  tailMesh.castShadow = true;
+  tailMesh.receiveShadow = true;
+  addOutline(tailMesh, 0.019, 0x2b201b);
+  tailPivot.add(tailMesh);
+  bodyPivot.add(tailPivot);
+
+  // 9. Floating 3D Zzz sprites for Sleep
+  const zzzGroup = new THREE.Group();
+  const zCanvas = document.createElement('canvas');
+  zCanvas.width = 128;
+  zCanvas.height = 128;
+  const zCtx = zCanvas.getContext('2d');
+  zCtx.font = 'bold 88px Georgia, serif';
+  zCtx.textAlign = 'center';
+  zCtx.textBaseline = 'middle';
+  zCtx.lineWidth = 10;
+  zCtx.strokeStyle = '#382a23';
+  zCtx.strokeText('Z', 64, 64);
+  zCtx.fillStyle = '#c8dab4';
+  zCtx.fillText('Z', 64, 64);
+  const zTex = new THREE.CanvasTexture(zCanvas);
+  zTex.colorSpace = THREE.SRGBColorSpace;
+  const zSprites = [];
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTex, transparent: true }));
+    zzzGroup.add(sp);
+    zSprites.push(sp);
+  }
+  zzzGroup.visible = false;
+  root.add(zzzGroup);
+
+  function setPose(p = {}) {
+    // Reset defaults
+    root.position.set(p.rootX || 0, p.rootY || 0, 0);
+    root.rotation.set(p.pitch || 0, p.yaw || 0, p.roll || 0);
+
+    const sy = p.sy ?? 1.0;
+    const sx = p.sx ?? 1.0 / Math.pow(Math.max(0.75, sy), 0.52);
+    const sz = p.sz ?? sx;
+    bodyPivot.scale.set(sx, sy, sz);
+    bodyPivot.position.set(p.bx || 0, p.by || 0, 0);
+    bodyPivot.rotation.set(p.bPitch || 0, 0, p.lean || 0);
+
+    // Ears
+    earLPivot.rotation.set(p.earDroop ? -p.earDroop * 0.45 : 0, 0, 0.14 + (p.earL || 0));
+    earRPivot.rotation.set(p.earDroop ? -p.earDroop * 0.45 : 0, 0, -0.14 + (p.earR || 0));
+
+    // Whiskers
+    const wq = p.whisker || 0;
+    whiskerL.rotation.set(0, 0, wq);
+    whiskerR.rotation.set(0, 0, -wq);
+
+    // Eyes & Mouth
+    const expr = p.expr || 'calm';
+    const eyeMode = expr === 'grin' ? 'happy' : expr === 'yawn' ? 'yawn' : expr === 'sleep' ? 'sleep' : expr === 'wonder' ? 'wonder' : 'open';
+    eyeL.setExpression({ lookX: p.lookX || 0, lookY: p.lookY || 0, blink: p.blink || 0, mode: eyeMode });
+    eyeR.setExpression({ lookX: p.lookX || 0, lookY: p.lookY || 0, blink: p.blink || 0, mode: eyeMode });
+    mouthCalm.visible = expr === 'calm' || expr === 'sleep';
+    mouthGrin.visible = expr === 'grin';
+    mouthYawn.visible = expr === 'yawn';
+    mouthWonder.visible = expr === 'wonder';
+
+    // Arms: default left arm relaxed at flank, right arm raised gracefully upward holding leaf (Totoro/1.jpg!)
+    armL.pivot.rotation.set(p.armLX ?? 0.06, 0, p.armLZ ?? -0.14);
+    armR.pivot.rotation.set(p.armRX ?? -0.18, 0, p.armRZ ?? 2.02);
+
+    // Leaf umbrella placement (tilted slightly toward camera so lush sunlit veins & curvature shine!)
+    const showLeaf = p.leaf !== false;
+    leafAnchor.visible = showLeaf;
+    if (showLeaf) {
+      if (p.leafMode === 'parachute') {
+        leafAnchor.position.set(0.64, 1.58, 0.16);
+        leafPivot.rotation.set(p.leafPitch || 0.04, 0, (p.leafRoll || 0) - 0.04);
+        canopyPivot.scale.set(1.06 + (p.leafCup || 0) * 0.08, 1.0 + (p.leafCup || 0) * 0.18, 1.06);
+        canopyPivot.rotation.set(0.28, 0, -0.05 + (p.leafTilt || 0));
+      } else {
+        leafAnchor.position.set(p.leafX ?? 0.82, p.leafY ?? 1.48, p.leafZ ?? 0.16);
+        leafPivot.rotation.set(p.leafPitch || 0.04, 0, p.leafRoll || 0.0);
+        canopyPivot.scale.set(1.0 + (p.leafCup || 0) * 0.06, 1.0, 1.0);
+        canopyPivot.rotation.set(0.32, 0.0, -0.08 + (p.leafTilt || 0));
+      }
+    }
+
+    // Raindrops
+    const dropPhase = p.drops || 0;
+    dropGroup.visible = dropPhase > 0.01 && showLeaf;
+    if (dropGroup.visible) {
+      const coords = [
+        [-0.45, -0.08, 0.25],
+        [-0.08, -0.12, 0.34],
+        [0.24, -0.09, 0.26],
+        [-0.26, -0.06, -0.18],
+      ];
+      drops.forEach((d, i) => {
+        const t = (dropPhase + i * 0.27) % 1.0;
+        d.position.set(coords[i][0], coords[i][1] - t * 0.55, coords[i][2]);
+        d.material.opacity = Math.sin(t * Math.PI) * 0.9;
+      });
+    }
+
+    // Feet
+    footL.position.set(-0.35 + (p.flX || 0), 0.11 + (p.flY || 0), 0.18 + (p.flZ || 0));
+    footR.position.set(0.35 + (p.frX || 0), 0.11 + (p.frY || 0), 0.18 + (p.frZ || 0));
+    footL.rotation.set(p.flRotX || 0, p.footSplay ? -p.footSplay : 0, 0);
+    footR.rotation.set(p.frRotX || 0, p.footSplay ? p.footSplay : 0, 0);
+
+    // Tail
+    tailPivot.rotation.set(p.tailPitch || 0, p.tailYaw || 0, 0);
+
+    // Zzz
+    const zzz = p.zzz || 0;
+    zzzGroup.visible = zzz > 0.01;
+    if (zzzGroup.visible) {
+      zSprites.forEach((sp, i) => {
+        const t = (zzz + i * 0.33) % 1.0;
+        sp.position.set(0.68 + t * 0.42, 1.72 + t * 0.65, 0.35);
+        const s = 0.18 + t * 0.16;
+        sp.scale.set(s, s, 1);
+        sp.material.opacity = Math.sin(t * Math.PI) * 0.9;
+      });
+    }
+  }
+
+  return { root, setPose };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Animation Pose Generators (following motion_research.md!)                 */
+/* -------------------------------------------------------------------------- */
+function breathWave(i, n, amp = 0.055) {
+  const t = i / Math.max(1, n - 1);
+  if (t < 0.45) {
+    const u = t / 0.45;
+    return 1.0 + amp * (u * u * (3 - 2 * u));
+  }
+  const u = (t - 0.45) / 0.55;
+  return 1.0 + amp * (1 - u * u * (3 - 2 * u));
+}
+
+function buildClipSpecs() {
+  const clips = {};
+
+  // 1. IDLE (10f)
+  clips.idle = Array.from({ length: 10 }, (_, i) => {
+    const sy = breathWave(i, 10, 0.055);
+    const lag2 = Math.sin(((i - 2) / 10) * Math.PI * 2);
+    const lag3 = Math.sin(((i - 3) / 10) * Math.PI * 2);
+    return {
+      yaw: 0.08 + Math.sin((i / 10) * Math.PI * 2) * 0.03,
+      sy,
+      earL: lag2 * 0.06,
+      earR: -lag2 * 0.045,
+      whisker: Math.sin((i / 10) * Math.PI * 4) * 0.035,
+      leafRoll: lag3 * 0.035,
+      leafTilt: lag3 * 0.04,
+      tailYaw: Math.sin((i / 10) * Math.PI * 2) * 0.08,
+      lookX: i >= 3 && i <= 5 ? 0.18 : 0,
+      blink: i === 8 ? 0.95 : i === 9 ? 0.45 : 0,
+    };
+  });
+
+  // 2. WALK (12f, directional facing right in true 3D side-3/4 profile!)
+  clips.walk = Array.from({ length: 12 }, (_, i) => {
+    const ph = (i / 12) * Math.PI * 2;
+    const stepL = Math.sin(ph);
+    const stepR = Math.sin(ph + Math.PI);
+    const down = i === 1 || i === 7;
+    const up = i === 3 || i === 9;
+    const sy = down ? 0.935 : up ? 1.035 : 0.99;
+    const earLag = Math.sin(ph - 0.95);
+    const leafLag = Math.sin(ph - 1.45);
+    return {
+      yaw: 1.08 + Math.sin(ph) * 0.07,
+      sy,
+      by: Math.max(0, Math.sin(ph * 2) * 0.055),
+      lean: Math.sin(ph) * 0.055,
+      bPitch: 0.05,
+      earL: earLag * 0.09,
+      earR: -earLag * 0.07,
+      whisker: Math.sin(ph * 2) * 0.045,
+      armLX: -stepL * 0.28,
+      armLZ: -0.14,
+      armRX: -0.42 + stepR * 0.08,
+      armRZ: 1.52,
+      leafX: 0.86,
+      leafY: 1.40 + leafLag * 0.05,
+      leafZ: 0.30,
+      leafRoll: leafLag * 0.055,
+      leafTilt: leafLag * 0.06,
+      flZ: stepL * 0.20,
+      flY: Math.max(0, stepL) * 0.09,
+      frZ: stepR * 0.20,
+      frY: Math.max(0, stepR) * 0.09,
+      tailYaw: -Math.sin(ph) * 0.22,
+      tailPitch: Math.abs(Math.sin(ph)) * 0.08,
+      lookX: 0.22,
+    };
+  });
+
+  // 3. SIT (10f, seated with legs angled forward & stubby feet dangling below sit_y)
+  clips.sit = Array.from({ length: 10 }, (_, i) => {
+    const sy = breathWave(i, 10, 0.045);
+    const ph = (i / 10) * Math.PI * 2;
+    return {
+      rootY: 0.26,
+      yaw: 0.06,
+      sy: sy * 0.95,
+      sx: 1.04,
+      bPitch: -0.04,
+      earL: Math.sin(ph - 0.6) * 0.05,
+      earR: -Math.sin(ph - 0.6) * 0.04,
+      armLX: 0.14,
+      armLZ: -0.18,
+      armRX: -0.18,
+      armRZ: 1.72,
+      leafRoll: Math.sin(ph - 1.0) * 0.03,
+      flY: -0.06 + Math.sin(ph) * 0.03,
+      flZ: 0.24,
+      flRotX: 0.48 + Math.sin(ph) * 0.14,
+      frY: -0.06 - Math.sin(ph) * 0.03,
+      frZ: 0.24,
+      frRotX: 0.48 - Math.sin(ph) * 0.14,
+      blink: i === 7 ? 0.95 : 0,
+    };
+  });
+
+  // 4. GRAB (8f, plush teardrop dangle, feet kicking, ears flopped back, leaf wobbling)
+  clips.grab = Array.from({ length: 8 }, (_, i) => {
+    const ph = (i / 8) * Math.PI * 2;
+    return {
+      rootY: 0.24,
+      sy: 1.08 + Math.sin(ph) * 0.025,
+      sx: 0.92,
+      lean: Math.sin(ph) * 0.07,
+      earDroop: 0.85,
+      earL: 0.22 + Math.sin(ph - 0.5) * 0.08,
+      earR: -0.22 - Math.sin(ph - 0.5) * 0.08,
+      expr: 'wonder',
+      armLX: -0.12 + Math.sin(ph) * 0.18,
+      armLZ: -0.32,
+      armRX: -0.28,
+      armRZ: 1.82 + Math.sin(ph) * 0.10,
+      leafRoll: Math.sin(ph - 0.9) * 0.12,
+      flY: -0.05 + Math.sin(ph) * 0.05,
+      flRotX: 0.5 + Math.sin(ph) * 0.28,
+      frY: -0.05 - Math.sin(ph) * 0.05,
+      frRotX: 0.5 - Math.sin(ph) * 0.28,
+    };
+  });
+
+  // 5. FALL (10f, leaf umbrella parachute descent!)
+  clips.fall = Array.from({ length: 10 }, (_, i) => {
+    const ph = (i / 10) * Math.PI * 2;
+    const sway = Math.sin(ph);
+    return {
+      rootY: 0.22 + Math.cos(ph) * 0.04,
+      sy: 1.04,
+      sx: 0.96,
+      lean: sway * 0.085,
+      earL: 0.12 + sway * 0.08,
+      earR: -0.12 + sway * 0.08,
+      whisker: 0.05,
+      armLX: -0.10,
+      armLZ: -0.28 - sway * 0.06,
+      armRX: -0.22,
+      armRZ: 2.15,
+      leafMode: 'parachute',
+      leafCup: 0.9 + Math.cos(ph) * 0.25,
+      leafRoll: -sway * 0.07,
+      flY: -0.12,
+      flRotX: 0.52 + sway * 0.14,
+      frY: -0.12,
+      frRotX: 0.52 - sway * 0.14,
+    };
+  });
+
+  // 6. LAND (8f, one-shot heavy squash -> hold -> plush rebound -> settle)
+  const landSy = [1.06, 0.92, 0.80, 0.82, 1.04, 1.02, 0.96, 1.0];
+  const landEar = [0.05, 0.18, 0.42, 0.36, -0.06, -0.04, 0.06, 0.0];
+  const landLeaf = [0.06, 0.02, -0.16, -0.12, 0.10, 0.08, -0.03, 0.0];
+  clips.land = Array.from({ length: 8 }, (_, i) => ({
+    rootY: i === 0 ? 0.14 : 0,
+    sy: landSy[i],
+    earDroop: i === 2 || i === 3 ? 0.75 : 0,
+    earL: landEar[i],
+    earR: -landEar[i],
+    leafRoll: landLeaf[i],
+    leafY: 1.38 + landLeaf[i] * 0.5,
+    footSplay: i === 2 || i === 3 ? 0.28 : 0.04,
+    whisker: i === 2 ? -0.10 : 0.02,
+  }));
+
+  // 7. PEEK (8f, directional peeking curiously from left edge)
+  clips.peek = Array.from({ length: 8 }, (_, i) => {
+    const ph = (i / 8) * Math.PI * 2;
+    return {
+      rootX: -0.82 + Math.sin(ph) * 0.06,
+      yaw: 0.36,
+      sy: breathWave(i, 8, 0.03),
+      earL: 0.08 + Math.sin(ph - 0.5) * 0.06,
+      earR: -0.10 + Math.sin(ph - 0.5) * 0.05,
+      lookX: 0.35,
+      blink: i === 6 ? 0.95 : 0,
+      leafRoll: Math.sin(ph - 0.8) * 0.04,
+    };
+  });
+
+  // 8. REACT (10f, one-shot joyful hop with huge Cheshire grin!)
+  const reactY = [0, 0, 0.18, 0.34, 0.38, 0.26, 0.06, 0, 0, 0];
+  const reactSy = [0.92, 0.86, 1.07, 1.05, 1.02, 1.04, 0.90, 0.94, 1.02, 1.0];
+  clips.react = Array.from({ length: 10 }, (_, i) => {
+    const joy = i >= 2 && i <= 6;
+    return {
+      rootY: reactY[i],
+      sy: reactSy[i],
+      expr: joy ? 'grin' : 'calm',
+      earL: joy ? -0.22 : i === 7 ? 0.28 : 0,
+      earR: joy ? 0.22 : i === 7 ? -0.28 : 0,
+      armLZ: joy ? -2.25 : -0.14,
+      armRZ: joy ? 2.25 : 1.75,
+      leaf: !joy,
+      flY: joy ? -0.06 : 0,
+      frY: joy ? -0.06 : 0,
+      flRotX: joy ? 0.45 : 0,
+      frRotX: joy ? 0.45 : 0,
+    };
+  });
+
+  // 9. SLEEP (12f, deep slow Mei-on-the-belly heave!)
+  clips.sleep = Array.from({ length: 12 }, (_, i) => {
+    const sy = breathWave(i, 12, 0.115);
+    const ph = (i / 12) * Math.PI * 2;
+    return {
+      sy: sy * 0.88,
+      sx: 1.09 / Math.pow(sy, 0.35),
+      sz: 1.12,
+      bPitch: 0.06,
+      expr: 'sleep',
+      earDroop: 0.65,
+      earL: 0.26 + (i === 10 ? 0.10 : 0),
+      earR: -0.26,
+      armLX: 0.48,
+      armLZ: 0.38,
+      armRX: 0.48,
+      armRZ: -0.38,
+      leaf: false,
+      zzz: (i + 1) / 12,
+      whisker: Math.sin(ph) * 0.02,
+    };
+  });
+
+  // 10. YAWN_ROAR (12f, one-shot inhale -> massive cavern roar -> hold -> exhale)
+  clips.yawn_roar = Array.from({ length: 12 }, (_, i) => {
+    const inhale = i >= 2 && i <= 5;
+    const roar = i >= 6 && i <= 9;
+    const sy = inhale ? 1.0 + (i - 1) * 0.022 : roar ? 1.09 : i === 10 ? 0.96 : 1.0;
+    return {
+      sy,
+      bPitch: roar ? -0.08 : 0,
+      expr: roar ? 'yawn' : inhale && i >= 4 ? 'wonder' : 'calm',
+      earL: roar ? -0.24 : inhale ? -0.08 : 0,
+      earR: roar ? 0.24 : inhale ? 0.08 : 0,
+      whisker: roar ? 0.11 : 0.02,
+      armLZ: roar ? -2.35 : -0.14,
+      armRZ: roar ? 2.35 : 1.75,
+      leaf: !roar,
+      leafRoll: inhale ? 0.08 : 0,
+    };
+  });
+
+  // 11. RAIN_LISTEN (10f, bus-stop scene: raindrop dips leaf -> wonder -> micro-hop)
+  clips.rain_listen = Array.from({ length: 10 }, (_, i) => {
+    const hit = i === 4 || i === 5;
+    const hop = i === 7 || i === 8;
+    return {
+      rootY: hop ? 0.12 : 0,
+      sy: hit ? 0.96 : hop ? 1.05 : breathWave(i, 10, 0.035),
+      expr: i >= 4 && i <= 8 ? 'wonder' : 'calm',
+      earL: hit ? -0.14 : hop ? -0.18 : 0.04,
+      earR: hit ? 0.14 : hop ? 0.18 : -0.04,
+      whisker: hit ? 0.12 : hop ? 0.08 : 0.01,
+      leafY: hit ? 1.31 : 1.38,
+      leafRoll: hit ? -0.10 : hop ? 0.08 : 0.02,
+      leafCup: hit ? 0.6 : 0.2,
+      drops: (i + 1) / 10,
+      lookY: i >= 4 && i <= 7 ? 0.42 : 0.15,
+    };
+  });
+
+  // 12. HAPPY_BOUNCE (10f, one-shot bus-stop joy jump shaking raindrops!)
+  const bY = [0, 0, 0.24, 0.42, 0.40, 0.20, 0, 0, 0, 0];
+  const bSy = [0.89, 0.84, 1.09, 1.06, 1.03, 1.05, 0.86, 0.93, 1.02, 1.0];
+  clips.happy_bounce = Array.from({ length: 10 }, (_, i) => {
+    const air = i >= 2 && i <= 5;
+    return {
+      rootY: bY[i],
+      sy: bSy[i],
+      expr: i >= 2 && i <= 7 ? 'grin' : 'calm',
+      earL: air ? -0.24 : i === 6 ? 0.30 : 0,
+      earR: air ? 0.24 : i === 6 ? -0.30 : 0,
+      armLZ: air ? -2.25 : -0.14,
+      armRZ: air ? 2.10 : 1.75,
+      leafRoll: air ? Math.sin(i * 1.9) * 0.16 : 0,
+      drops: i >= 2 && i <= 7 ? (i / 8) : 0,
+      flY: air ? -0.06 : 0,
+      frY: air ? -0.06 : 0,
+    };
+  });
+
+  return clips;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Run Batch Capture                                                         */
+/* -------------------------------------------------------------------------- */
+async function run() {
+  const studio = createStudio({ width: 512, height: 512, fov: 25 });
+  // Frame Oh-Totoro + overhead leaf cleanly with generous breathing room inside 512x512
+  studio.camera.position.set(0, 1.56, 9.65);
+  studio.camera.lookAt(0, 1.46, 0);
+
+  const rig = buildTotoroRig();
+  studio.scene.add(rig.root);
+
+  const clips = buildClipSpecs();
+
+  // Render all 12 sprite strips (512x512 supersampled -> downsampled to 256x256 in Python)
+  for (const [stateName, frames] of Object.entries(clips)) {
+    for (let i = 0; i < frames.length; i++) {
+      rig.setPose(frames[i]);
+      await uploadFrame(`sprite:${stateName}:${i}`, studio.renderDataURL());
+    }
+  }
+
+  // Render 4 high-res turnaround views (Front, Side, 3/4, Back) at 768x768
+  studio.renderer.setSize(768, 768, false);
+  studio.camera.aspect = 1;
+  studio.camera.updateProjectionMatrix();
+  const views = [
+    ['front', { yaw: 0.0 }],
+    ['side', { yaw: Math.PI * 0.5 }],
+    ['three_quarter', { yaw: 0.58 }],
+    ['back', { yaw: Math.PI }],
+  ];
+  for (const [vName, pose] of views) {
+    rig.setPose(pose);
+    await uploadFrame(`turn:${vName}`, studio.renderDataURL());
+  }
+
+  // Render 10 hero pose shots for the side showcase panel
+  const heroPoses = [
+    ['IDLE', clips.idle[3]],
+    ['WALK', clips.walk[3]],
+    ['SIT', clips.sit[2]],
+    ['GRAB', clips.grab[2]],
+    ['FALL / PARACHUTE', clips.fall[2]],
+    ['PEEK', clips.peek[2]],
+    ['REACT / GRIN', clips.react[4]],
+    ['SLEEP', clips.sleep[5]],
+    ['YAWN-ROAR', clips.yawn_roar[7]],
+    ['RAIN-LISTEN', clips.rain_listen[5]],
+  ];
+  for (const [label, pose] of heroPoses) {
+    rig.setPose(pose);
+    await uploadFrame(`pose:${label}`, studio.renderDataURL());
+  }
+
+  await signalDone({ states: Object.keys(clips) });
+}
+
+run().catch((err) => signalError(err));
+</script>
+</body>
+</html>
