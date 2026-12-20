@@ -198,6 +198,8 @@ class Overlay:
         self._dib = _Dib()
         self._x = 0
         self._y = 0
+        self._last_blob: bytes | None = None
+        self._last_size: tuple[int, int] = (0, 0)
         self._pressed = False
         self._dragging = False
         self._grab_sent = False
@@ -249,9 +251,18 @@ class Overlay:
             return
         if len(bgra) != width * height * 4:
             raise ValueError("frame byte size does not match dimensions")
-        self._x, self._y = x, y
         if not self.visible or not self.hwnd:
+            self._x, self._y = x, y
+            self._last_blob = None
             return
+        # Fast path: identical sprite pixels — skip DIB memmove & UpdateLayeredWindow!
+        if bgra is self._last_blob and (width, height) == self._last_size:
+            if x != self._x or y != self._y:
+                self.move_to(x, y)
+            return
+        self._x, self._y = x, y
+        self._last_blob = bgra
+        self._last_size = (width, height)
         self._dib.ensure(width, height)
         self._dib.blit(bgra)
         win32gui.UpdateLayeredWindow(
@@ -290,11 +301,13 @@ class Overlay:
 
     def hide(self) -> None:
         self.visible = False
+        self._last_blob = None
         if self.hwnd:
             win32gui.ShowWindow(self.hwnd, win32con.SW_HIDE)
 
     def show(self) -> None:
         self.visible = True
+        self._last_blob = None
         if self.hwnd:
             win32gui.ShowWindow(self.hwnd, win32con.SW_SHOWNA)
 
@@ -322,6 +335,8 @@ class Overlay:
             return 0
         if msg == self.tray_message:
             return self._on_tray(lparam)
+        if msg == win32con.WM_ERASEBKGND:
+            return 1
         if msg == win32con.WM_MOUSEACTIVATE:
             return win32con.MA_NOACTIVATE
         if msg == win32con.WM_SETCURSOR:
