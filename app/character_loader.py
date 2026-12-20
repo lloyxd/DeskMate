@@ -44,10 +44,11 @@ class AnimState:
     fps: float
     loop: bool
     directional: bool
-    images_right: list[Image.Image]
-    images_left: list[Image.Image]
-    bgra_right: list[bytes]
-    bgra_left: list[bytes]
+    _images_right: list[Image.Image] = field(default_factory=list)
+    _images_left: list[Image.Image] = field(default_factory=list)
+    _bgra_right: list[bytes] = field(default_factory=list)
+    _bgra_left: list[bytes] = field(default_factory=list)
+    _loader: object = None
     time_scale: float = 1.0
     ping_pong: bool = False
     crossfade: float | None = None
@@ -55,6 +56,36 @@ class AnimState:
     hold_seconds: float | tuple[float, float] | None = None
     velocity_scale: float | None = None
     layer_weights: dict[str, float] = field(default_factory=dict)
+
+    def _ensure_loaded(self) -> None:
+        if self._loader is not None:
+            loader = self._loader
+            self._loader = None
+            ir, il, br, bl = loader()  # type: ignore[operator]
+            self._images_right = ir
+            self._images_left = il
+            self._bgra_right = br
+            self._bgra_left = bl
+
+    @property
+    def images_right(self) -> list[Image.Image]:
+        self._ensure_loaded()
+        return self._images_right
+
+    @property
+    def images_left(self) -> list[Image.Image]:
+        self._ensure_loaded()
+        return self._images_left
+
+    @property
+    def bgra_right(self) -> list[bytes]:
+        self._ensure_loaded()
+        return self._bgra_right
+
+    @property
+    def bgra_left(self) -> list[bytes]:
+        self._ensure_loaded()
+        return self._bgra_left
 
 
 @dataclass
@@ -74,6 +105,22 @@ class CompanionSpec:
     follow_distance: float = 78.0
     follow_speed_ratio: float = 1.08
     y_offset: float = 0.0
+    behavior_mode: str = "follow"
+    spawn_spread: float = 0.0
+
+
+@dataclass
+class ChoreographyConfig:
+    personality: str = "default"
+    curiosity_radius: float = 240.0
+    curiosity_chance: float = 0.0
+    approach_cursor: bool = False
+    shy_cursor: bool = False
+    window_leap_chance: float = 0.0
+    peer_notice_chance: float = 0.0
+    peer_state: str | None = None
+    curious_states: list[str] = field(default_factory=list)
+    play_states: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -93,6 +140,7 @@ class Character:
     source_dir: Path | None = None
     animation: AnimationConfig = field(default_factory=AnimationConfig)
     companions: list[CompanionSpec] = field(default_factory=list)
+    choreography: ChoreographyConfig = field(default_factory=ChoreographyConfig)
     walk_speed: float | None = None
     gravity_scale: float = 1.0
 
@@ -284,12 +332,7 @@ def write_minimal_pack(
 
 def premultiply_bgra(image: Image.Image) -> bytes:
     """RGBA image to top-down premultiplied BGRA bytes for UpdateLayeredWindow."""
-    rgba = image.convert("RGBA")
-    red, green, blue, alpha = rgba.split()
-    red = ImageChops.multiply(red, alpha)
-    green = ImageChops.multiply(green, alpha)
-    blue = ImageChops.multiply(blue, alpha)
-    return Image.merge("RGBA", (blue, green, red, alpha)).tobytes()
+    return image.convert("RGBa").tobytes("raw", "BGRa")
 
 
 def _build_character(folder: Path, data: dict, scale: float) -> Character:
@@ -333,6 +376,7 @@ def _build_character(folder: Path, data: dict, scale: float) -> Character:
         source_dir=folder,
         animation=animation,
         companions=companions,
+        choreography=_choreography_config(data),
         walk_speed=animation.walk_speed,
         gravity_scale=animation.gravity_scale,
     )
@@ -351,38 +395,45 @@ def _load_state(folder: Path, name: str, spec: dict, frame_size: tuple[int, int]
     path = _safe_sprite(folder, str(spec.get("sprite") or ""))
     if not path.is_file():
         raise CharacterLoadError(f"{name} is missing sprite {spec.get('sprite')}")
+    # Validate sprite sheet dimensions lazily from PNG header without decoding all pixels upfront.
     try:
         with Image.open(path) as opened:
-            sheet = opened.convert("RGBA")
-            sliced = _slice(sheet, frame_size[0], frame_size[1], count)
-    except CharacterLoadError:
-        raise
+            sw, sh = opened.size
     except Exception as exc:
         raise CharacterLoadError(f"could not read {path.name}: {exc}") from exc
-    images_right: list[Image.Image] = []
-    bgra_right: list[bytes] = []
-    for frame in sliced:
-        if frame.size != pixel_size:
-            frame = frame.resize(pixel_size, Image.Resampling.LANCZOS)
-        images_right.append(frame)
-        bgra_right.append(premultiply_bgra(frame))
+    fw, fh = frame_size
+    if not ((sw >= fw * count and sh >= fh) or (sh >= fh * count and sw >= fw)):
+        raise CharacterLoadError(
+            f"sprite is {sw}x{sh}, which cannot hold {count} frames of {fw}x{fh}"
+        )
     directional = bool(spec.get("directional", False))
-    if directional:
-        images_left = [frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for frame in images_right]
-        bgra_left = [premultiply_bgra(frame) for frame in images_left]
-    else:
-        images_left = images_right
-        bgra_left = bgra_right
-    return AnimState(
+
+    def _decode() -> tuple[list[Image.Image], list[Image.Image], list[bytes], list[bytes]]:
+        with Image.open(path) as opened:
+            sheet = opened.convert("RGBA")
+            sliced = _slice(sheet, fw, fh, count)
+        images_right: list[Image.Image] = []
+        bgra_right: list[bytes] = []
+        for frame in sliced:
+            if frame.size != pixel_size:
+                frame = frame.resize(pixel_size, Image.Resampling.BILINEAR)
+            images_right.append(frame)
+            bgra_right.append(premultiply_bgra(frame))
+        if directional:
+            images_left = [frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for frame in images_right]
+            bgra_left = [premultiply_bgra(frame) for frame in images_left]
+        else:
+            images_left = images_right
+            bgra_left = bgra_right
+        return images_right, images_left, bgra_right, bgra_left
+
+    state = AnimState(
         name=name,
         frames=count,
         fps=fps,
         loop=bool(spec.get("loop", True)),
         directional=directional,
-        images_right=images_right,
-        images_left=images_left,
-        bgra_right=bgra_right,
-        bgra_left=bgra_left,
+        _loader=_decode,
         time_scale=_optional_float(spec.get("time_scale"), 1.0) or 1.0,
         ping_pong=bool(spec.get("ping_pong", False)),
         crossfade=_optional_float(spec.get("crossfade"), None),
@@ -391,6 +442,9 @@ def _load_state(folder: Path, name: str, spec: dict, frame_size: tuple[int, int]
         velocity_scale=_optional_float(spec.get("velocity_scale"), None),
         layer_weights=_float_map(spec.get("layer_weights")),
     )
+    if name in ("idle", "walk"):
+        state._ensure_loaded()
+    return state
 
 
 def _slice(sheet: Image.Image, frame_w: int, frame_h: int, count: int) -> list[Image.Image]:
@@ -532,6 +586,10 @@ def _companions(data: dict) -> list[CompanionSpec]:
         follow_distance = _optional_float(item.get("follow_distance"), 78.0)
         follow_speed = _optional_float(item.get("follow_speed_ratio"), 1.08) or 1.08
         y_offset = _optional_float(item.get("y_offset"), 0.0) or 0.0
+        behavior_mode = str(item.get("behavior_mode") or "follow").strip().lower()
+        if behavior_mode not in ("follow", "independent"):
+            behavior_mode = "follow"
+        spawn_spread = _optional_float(item.get("spawn_spread"), 0.0) or 0.0
         if follow_distance is None or follow_distance < 0:
             follow_distance = 78.0
         found.append(
@@ -541,9 +599,47 @@ def _companions(data: dict) -> list[CompanionSpec]:
                 follow_distance=float(follow_distance),
                 follow_speed_ratio=max(0.2, float(follow_speed)),
                 y_offset=float(y_offset),
+                behavior_mode=behavior_mode,
+                spawn_spread=max(0.0, float(spawn_spread)),
             )
         )
     return found
+
+
+def _choreography_config(data: dict) -> ChoreographyConfig:
+    raw = data.get("extensions", None)
+    block = raw.get("choreography") if isinstance(raw, dict) else None
+    if not isinstance(block, dict):
+        return ChoreographyConfig()
+    personality = str(block.get("personality") or "default").strip() or "default"
+    curiosity_radius = _optional_float(block.get("curiosity_radius"), 240.0)
+    if curiosity_radius is None or curiosity_radius < 20.0:
+        curiosity_radius = 240.0
+    curiosity_chance = _optional_float(block.get("curiosity_chance"), 0.0)
+    if curiosity_chance is None or curiosity_chance < 0.0:
+        curiosity_chance = 0.0
+    window_leap_chance = _optional_float(block.get("window_leap_chance"), 0.0)
+    if window_leap_chance is None or window_leap_chance < 0.0:
+        window_leap_chance = 0.0
+    peer_notice_chance = _optional_float(block.get("peer_notice_chance"), 0.0)
+    if peer_notice_chance is None or peer_notice_chance < 0.0:
+        peer_notice_chance = 0.0
+    curious_raw = block.get("curious_states")
+    play_raw = block.get("play_states")
+    curious_states = [str(s).strip() for s in curious_raw if isinstance(s, str) and s.strip()] if isinstance(curious_raw, list) else []
+    play_states = [str(s).strip() for s in play_raw if isinstance(s, str) and s.strip()] if isinstance(play_raw, list) else []
+    return ChoreographyConfig(
+        personality=personality,
+        curiosity_radius=float(curiosity_radius),
+        curiosity_chance=min(1.0, float(curiosity_chance)),
+        approach_cursor=bool(block.get("approach_cursor", False)),
+        shy_cursor=bool(block.get("shy_cursor", False)),
+        window_leap_chance=min(1.0, float(window_leap_chance)),
+        peer_notice_chance=min(1.0, float(peer_notice_chance)),
+        peer_state=_optional_state_name(block.get("peer_state")),
+        curious_states=curious_states,
+        play_states=play_states,
+    )
 
 
 def _optional_float(value: object, default: float | None) -> float | None:
@@ -600,12 +696,17 @@ def _anchors(data: dict) -> dict:
         raise CharacterLoadError("anchors must be an object")
     try:
         grab = raw["grab_point"]
-        return {
+        parsed = {
             "foot_y": float(raw["foot_y"]),
             "sit_y": float(raw["sit_y"]),
             "grab_point": (float(grab[0]), float(grab[1])),
             "peek_edge_x": float(raw["peek_edge_x"]),
         }
+        if "body_half_width" in raw and raw["body_half_width"] is not None:
+            parsed["body_half_width"] = max(4.0, float(raw["body_half_width"]))
+        if "body_height" in raw and raw["body_height"] is not None:
+            parsed["body_height"] = max(8.0, float(raw["body_height"]))
+        return parsed
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise CharacterLoadError("anchors need foot_y, sit_y, grab_point, and peek_edge_x") from exc
 
