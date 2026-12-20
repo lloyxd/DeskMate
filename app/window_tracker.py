@@ -7,6 +7,7 @@ The tracker methods feed those helpers with live Win32 data.
 from __future__ import annotations
 
 import ctypes
+import time
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
@@ -159,6 +160,7 @@ class WindowTracker:
         self._monitors: list[MonitorArea] | None = None
         self._windows: list[TrackedWindow] | None = None
         self._peek: list[PeekEdge] | None = None
+        self._last_refresh: float = 0.0
 
     def set_ignored_hwnd(self, hwnd: int) -> None:
         self.ignored_hwnd = int(hwnd or 0)
@@ -173,6 +175,12 @@ class WindowTracker:
         self._monitors = enumerate_monitors()
         self._windows = self._enumerate_windows()
         self._peek = find_peek_edges(self._windows, self._monitors)
+        self._last_refresh = time.perf_counter()
+
+    def refresh_if_stale(self, min_interval_s: float = 0.12) -> None:
+        now = time.perf_counter()
+        if self._monitors is None or self._windows is None or (now - self._last_refresh) >= min_interval_s:
+            self.begin_frame()
 
     def monitors(self) -> list[MonitorArea]:
         if self._monitors is None:
