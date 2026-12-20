@@ -17,7 +17,11 @@ settings.json
 Totoro Behaviour/
 totoro_walk/frames/
 totoro_walk/keyframes/
+totoro_walk/keyframes_aligned/
 totoro_walk/aligned/
+totoro_walk/assets/
+totoro_walk/cutouts/
+totoro_walk/_behaviour_analysis/
 totoro_walk/characters_360/
 totoro_walk/*.mp4
 totoro_walk/*contact_sheet*
