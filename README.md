@@ -1,22 +1,29 @@
-# LinkClick (DeskMate)
+# DeskMate (Totoro Trio — Native Rust)
 
-A lightweight native **Rust** Windows desktop companion. Characters walk along the taskbar, climb and fly across open application windows, react curiously to your cursor and each other, nap when idle, and can be dragged or tossed around the screen.
+An ultra-lightweight native **Rust** Windows desktop companion featuring the hand-drawn 2D Studio Ghibli cel **Totoro Trio** (**Big Totoro**, **Chu-Totoro**, and **Chibi-Totoro**), along with the full animation-generation and sprite-pack pipeline used to create them.
 
-Each character renders as a borderless Win32 `WS_EX_LAYERED` per-pixel alpha window (transparent pixels are click-through, with no console window). The standalone **`872 KB`** native binary runs a full 3-character Studio Ghibli cel trio in **`~21 MB` RAM** (`~15.8 MB` single character) and drops to **`0.00%` CPU** when a fullscreen app or game is active.
+Each character renders as a borderless Win32 `WS_EX_LAYERED` per-pixel alpha overlay (transparent pixels are click-through, with no console window). The standalone **`872 KB`** native binary runs all three characters in **`~21 MB` RAM** (`~15.8 MB` single character) and drops to **`0.00%` CPU** automatically when a fullscreen app or game is active.
 
 ## Highlights
 
-- **Native Rust runtime** (`src/`): Pure Rust + Microsoft `windows-sys` Win32/DWM bindings, lazy PNG decoding with an 8-state LRU premultiplied-BGRA cache, zero-upload `SetWindowPos` fast path, and decoupled 24 FPS / 8 FPS message loop.
-- **Totoro Trio (Ghibli Cel)** (`totoro_cel`, `chu_totoro_cel`, `chibi_totoro_cel`): 45+ hand-drawn cel animations (umbrella tricks, delayed-leaf jumps, ball games, acorn juggling, leaf helicopter spins, disappearing poofs).
-- **Exact interior display bounds**: Calibrated `body_half_width` / `body_height` anchors keep characters walking right up to the exact display edges while guaranteeing they never clip above the top or fall off the bottom taskbar (even under maximized windows).
-- **Smart desktop window parkour**: Automatically detects open/restored application windows inside the work area and chooses between **wall-climbing** up the window border, **buoyant high fly-ups** (umbrella/leaf/helicopter), or **parabolic parkour jumps** onto or between windows.
-- **Trio taskbar walk & curious peel-offs**: Big Totoro, Chu-Totoro, and Chibi-Totoro periodically march together in formation along the taskbar, get distracted **one by one** to explore or parkour on their own, and later regroup on the taskbar.
+- **Native Rust Win32 Engine** (`src/`): Pure Rust + Microsoft `windows-sys` bindings, lazy PNG decoding with an 8-state LRU premultiplied-BGRA cache, zero-upload `SetWindowPos` fast path, reentrancy-safe input handling, and decoupled 24 FPS / 8 FPS message loop.
+- **45+ Hand-Drawn Cel Animations**:
+  - **Big Totoro (`totoro_cel`)**: delayed-leaf jumps, leaf grab, bus-stop stomp, umbrella open/wonder/giggle/spin/balance/wind-flip/peek-a-boo, seed dance, roar laugh, belly yawn, spin hover.
+  - **Chu-Totoro (`chu_totoro_cel`)**: kid jump, delayed-leaf jump, ball dribble/toss/nose-balance/kick, giant leaf hat, leaf chase/fan/parachute, ocarina jig, seed dance, dizzy spin.
+  - **Chibi-Totoro (`chibi_totoro_cel`)**: boing hop, delayed-leaf jump, ball push/balance/boop/kick, leaf peek-a-boo/helicopter/chase/cushion, acorn juggle, seed dance, translucent disappearing poof.
+- **Exact Interior Display Bounds**: Calibrated `body_half_width` / `body_height` anchors let characters walk right up to the exact display edges while preventing top clipping or bottom fall-off (even under maximized windows).
+- **Smart Desktop Window Parkour**: Detects open restored application windows inside the work area and chooses between **wall-climbing** up a window border, **buoyant high fly-ups** (umbrella / leaf parachute / leaf helicopter), or **parabolic parkour jumps**.
+- **Trio Taskbar Walk & Curious Peel-Offs**: Periodically marches all three in formation across the taskbar, distracts them **one by one** into independent play or window parkour, and regroups them later.
 
-## Build & Run (Rust)
+## Build & Run
 
 Requires [Rust](https://rustup.rs/) (`x86_64-pc-windows-gnu` or `x86_64-pc-windows-msvc`):
 
 ```powershell
+# Build & launch with one command
+powershell -ExecutionPolicy Bypass -File .\run.ps1
+
+# Or build and run directly
 cargo build --release
 .\target\release\linkclick.exe --character totoro_cel
 ```
@@ -30,100 +37,64 @@ CLI options:
 .\target\release\linkclick.exe --smoke-test 2 --character totoro_cel
 ```
 
-Quit from the system tray icon or by right-clicking any character and choosing **Quit**.
+Right-click any character or the system tray icon to switch characters, change size/mode, summon to center, hop onto the active window, toggle companions/fullscreen hiding/Windows startup, or **Quit**.
 
-## Tray and Right-Click Menu
+## Project Layout
 
-Both the notification icon and a right-click on any character open the same menu:
-
-- **Character** lists every valid pack under `characters/` and hot-swaps on the fly.
-- **Mode**: Active (Autonomous), Stay Put, or Nap (Sleep).
-- **Summon to Center** and **Hop onto Active Window**.
-- **Show / Hide**, **Size** (50%–150%), **Always on Top**, **Hide in Fullscreen**, **Show Companions**.
-- **Start with Windows** writes or removes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
-
-Settings persist to `%APPDATA%\LinkClick\settings.json`.
-
-- **Click** or **pet** (rub cursor back and forth) to trigger the happy react animation.
-- **Drag & throw** to toss a character; they bounce cleanly inside the interior display borders and land on an open window or the taskbar.
-- If a window they stand on is moved, resized, minimized, or maximized, they ride along or drop cleanly onto the taskbar.
-
-## Adding a Character Pack
-
-Create `characters/<id>/character.json` with a `sprites/` folder of horizontal PNG strips. `frame_size` is one frame; `directional: true` mirrors automatically when facing left.
-
-```json
-{
-  "schema_version": "1.0",
-  "id": "totoro_cel",
-  "name": "Totoro Trio (Ghibli Cel)",
-  "frame_size": [256, 256],
-  "default_scale": 0.85,
-  "facing_default": "right",
-  "anchors": {
-    "foot_y": 238,
-    "sit_y": 238,
-    "grab_point": [128, 132],
-    "peek_edge_x": 96,
-    "body_half_width": 58,
-    "body_height": 160
-  },
-  "states": {
-    "idle":  { "sprite": "sprites/idle.png",  "frames": 8, "fps": 4,   "loop": true,  "directional": false },
-    "walk":  { "sprite": "sprites/walk.png",  "frames": 8, "fps": 8,   "loop": true,  "directional": true  },
-    "sit":   { "sprite": "sprites/sit.png",   "frames": 6, "fps": 4,   "loop": true,  "directional": false },
-    "grab":  { "sprite": "sprites/grab.png",  "frames": 4, "fps": 7,   "loop": true,  "directional": false },
-    "fall":  { "sprite": "sprites/fall.png",  "frames": 4, "fps": 6,   "loop": true,  "directional": false },
-    "land":  { "sprite": "sprites/land.png",  "frames": 3, "fps": 8,   "loop": false, "directional": false },
-    "peek":  { "sprite": "sprites/peek.png",  "frames": 6, "fps": 4,   "loop": true,  "directional": true  },
-    "react": { "sprite": "sprites/react.png", "frames": 8, "fps": 6,   "loop": false, "directional": false },
-    "sleep": { "sprite": "sprites/sleep.png", "frames": 4, "fps": 2.5, "loop": true,  "directional": false }
-  },
-  "extensions": {
-    "custom_states": {},
-    "idle_weights": {},
-    "app_triggers": [],
-    "choreography": {
-      "curiosity_radius": 260.0,
-      "curiosity_chance": 0.42,
-      "approach_cursor": true,
-      "shy_cursor": false,
-      "window_leap_chance": 0.34,
-      "peer_notice_chance": 0.28,
-      "curious_states": [],
-      "play_states": []
-    },
-    "animation": {
-      "preset": "curious_cel",
-      "crossfade_duration": 0.0,
-      "walk_speed": 48,
-      "gravity_scale": 0.52
-    },
-    "companions": [
-      { "id": "chu_totoro_cel", "scale_ratio": 0.82, "behavior_mode": "independent" }
-    ]
-  }
-}
+```text
+├── Cargo.toml / Cargo.lock      # Native Rust crate manifest
+├── src/                         # Win32 desktop companion engine (Rust)
+│   ├── main.rs                  # App loop, CLI, actor orchestration, unit tests
+│   ├── win32_overlay.rs         # Layered per-pixel alpha overlay & input
+│   ├── window_tracker.rs        # Multi-monitor & DWM window surface tracker
+│   ├── physics.rs               # Exact interior bounds, gravity, climb/fly parkour
+│   ├── director.rs              # Smart parkour planner & TrioDirector parade cycle
+│   ├── behavior.rs              # Autonomous curious state machine
+│   ├── animation.rs             # Zero-copy BGRA clip player & spring transforms
+│   ├── character_loader.rs      # Lazy PNG strip decoder & LRU BGRA cache
+│   ├── tray.rs                  # In-memory HICON system tray & popup menu
+│   ├── settings.rs              # %APPDATA%\LinkClick\settings.json & HKCU startup
+│   └── rng.rs                   # Deterministic XorShift64 PRNG
+├── characters/
+│   ├── _schema/                 # Pack JSON schema contract
+│   ├── totoro_cel/              # Big Totoro cel pack (manifest + 24 strips)
+│   ├── chu_totoro_cel/          # Chu-Totoro cel pack (manifest + 25 strips)
+│   └── chibi_totoro_cel/        # Chibi-Totoro cel pack (manifest + 25 strips)
+├── totoro_walk/                 # Walk-cycle & 360° turnaround recreation scripts
+│   ├── ref.jpg                  # Source reference artwork
+│   ├── align_keyframes.py       # Keyframe alignment & polish
+│   ├── render_frames.py         # 12s straight-walk frame/video renderer
+│   ├── setup_360.py             # 8-angle turnaround directory setup
+│   ├── slice_turnaround.py      # 2x2 turnaround sheet slicer
+│   └── build_360_animations.py  # 360° walk-cycle RGBA & MP4 builder
+├── totoro_behaviours/           # 45-behaviour animation & deskmate pack pipeline
+│   ├── manifest.json            # Full 3×15 behaviour catalog
+│   ├── setup_behaviours.py      # Behaviour directory scaffolder
+│   ├── build_behaviours.py      # 2x2 sheet extractor, RGBA cleaner & MP4 builder
+│   └── export_deskmate_packs.py # Exports totoro_cel, chu_totoro_cel, chibi_totoro_cel
+└── run.ps1                      # One-step build & launch script
 ```
 
-Optional anchor keys `body_half_width` and `body_height` define the visible silhouette extent (in source frame pixels) for tight interior display clamping.
+## Recreating the Character Animations & Packs
 
-Presets: `default`, `curious_cel`, `heavy_plush`, `energetic_waddle`, `darting_hop`, `soot_scurry`.
-
-## Tests & Smoke Checks
+The animation pipeline scripts use Python (Pillow + NumPy + `ffmpeg` for optional MP4 previews):
 
 ```powershell
-# Rust unit tests & live Win32 smoke check
+# 1. Walk cycle & 360° turnarounds
+python totoro_walk/align_keyframes.py
+python totoro_walk/render_frames.py
+python totoro_walk/build_360_animations.py
+
+# 2. Extract 45 behaviour loops (15 per character) from raw 2x2 sprite sheets
+python totoro_behaviours/build_behaviours.py
+
+# 3. Export calibrated desktop companion sprite strips & character.json packs
+python totoro_behaviours/export_deskmate_packs.py
+```
+
+## Verification
+
+```powershell
 cargo test
 .\target\release\linkclick.exe --smoke-test 2 --character totoro_cel
-```
-
-## Legacy Python Runtime
-
-The original Python + Pillow + `pywin32` implementation remains in `app/` and `tests/` for reference:
-
-```powershell
-python -m pip install -r requirements.txt
-pythonw -m app --character totoro_cel
-python -m unittest discover -s tests -t .
 ```
