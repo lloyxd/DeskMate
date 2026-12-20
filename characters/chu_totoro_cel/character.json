@@ -1,0 +1,324 @@
+{
+  "schema_version": "1.0",
+  "id": "chu_totoro_cel",
+  "name": "Chu-Totoro (Ghibli Cel)",
+  "description": "Playful curious blue Chu-Totoro with ball games, leaf play, ocarina jig, and free-roaming desktop exploration.",
+  "frame_size": [
+    256,
+    256
+  ],
+  "default_scale": 0.72,
+  "facing_default": "right",
+  "anchors": {
+    "foot_y": 238,
+    "sit_y": 238,
+    "grab_point": [
+      128,
+      132
+    ],
+    "peek_edge_x": 96,
+    "body_half_width": 43,
+    "body_height": 138
+  },
+  "states": {
+    "idle": {
+      "sprite": "sprites/idle.png",
+      "frames": 6,
+      "fps": 4.5,
+      "loop": true,
+      "directional": false
+    },
+    "walk": {
+      "sprite": "sprites/walk.png",
+      "frames": 8,
+      "fps": 9,
+      "loop": true,
+      "directional": true
+    },
+    "sit": {
+      "sprite": "sprites/sit.png",
+      "frames": 6,
+      "fps": 5,
+      "loop": true,
+      "directional": false
+    },
+    "grab": {
+      "sprite": "sprites/grab.png",
+      "frames": 4,
+      "fps": 7,
+      "loop": true,
+      "directional": false
+    },
+    "fall": {
+      "sprite": "sprites/fall.png",
+      "frames": 4,
+      "fps": 6.5,
+      "loop": true,
+      "directional": false
+    },
+    "land": {
+      "sprite": "sprites/land.png",
+      "frames": 3,
+      "fps": 9,
+      "loop": false,
+      "directional": false
+    },
+    "peek": {
+      "sprite": "sprites/peek.png",
+      "frames": 6,
+      "fps": 4.5,
+      "loop": true,
+      "directional": true
+    },
+    "react": {
+      "sprite": "sprites/react.png",
+      "frames": 4,
+      "fps": 7,
+      "loop": false,
+      "directional": false
+    },
+    "sleep": {
+      "sprite": "sprites/sleep.png",
+      "frames": 4,
+      "fps": 2.5,
+      "loop": true,
+      "directional": false
+    }
+  },
+  "extensions": {
+    "custom_states": {
+      "curious_inspect": {
+        "sprite": "sprites/curious_inspect.png",
+        "frames": 8,
+        "fps": 5.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "curious_scan": {
+        "sprite": "sprites/curious_scan.png",
+        "frames": 8,
+        "fps": 5.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "walk"
+      },
+      "kid_jump": {
+        "sprite": "sprites/kid_jump.png",
+        "frames": 8,
+        "fps": 8,
+        "loop": false,
+        "directional": true,
+        "chain_next": "idle"
+      },
+      "jump_leaf_delay": {
+        "sprite": "sprites/jump_leaf_delay.png",
+        "frames": 8,
+        "fps": 7.5,
+        "loop": false,
+        "directional": true,
+        "chain_next": "idle"
+      },
+      "jump_leaf_grab": {
+        "sprite": "sprites/jump_leaf_grab.png",
+        "frames": 8,
+        "fps": 6,
+        "loop": false,
+        "directional": false,
+        "chain_next": "walk"
+      },
+      "ball_dribble": {
+        "sprite": "sprites/ball_dribble.png",
+        "frames": 8,
+        "fps": 8,
+        "loop": true,
+        "directional": true,
+        "hold_seconds": [
+          2.2,
+          3.8
+        ],
+        "chain_next": "ball_kick"
+      },
+      "ball_toss": {
+        "sprite": "sprites/ball_toss.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": false,
+        "directional": false,
+        "chain_next": "ball_balance"
+      },
+      "ball_balance": {
+        "sprite": "sprites/ball_balance.png",
+        "frames": 8,
+        "fps": 6,
+        "loop": false,
+        "directional": true,
+        "chain_next": "idle"
+      },
+      "ball_kick": {
+        "sprite": "sprites/ball_kick.png",
+        "frames": 8,
+        "fps": 7.5,
+        "loop": false,
+        "directional": true,
+        "chain_next": "walk"
+      },
+      "leaf_hat": {
+        "sprite": "sprites/leaf_hat.png",
+        "frames": 8,
+        "fps": 5.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "leaf_chase": {
+        "sprite": "sprites/leaf_chase.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": false,
+        "directional": false,
+        "chain_next": "leaf_fan"
+      },
+      "leaf_fan": {
+        "sprite": "sprites/leaf_fan.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": true,
+        "directional": true,
+        "hold_seconds": [
+          2.0,
+          3.4
+        ]
+      },
+      "leaf_parachute": {
+        "sprite": "sprites/leaf_parachute.png",
+        "frames": 8,
+        "fps": 6.5,
+        "loop": false,
+        "directional": true,
+        "chain_next": "idle"
+      },
+      "ocarina_jig": {
+        "sprite": "sprites/ocarina_jig.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": true,
+        "directional": false,
+        "hold_seconds": [
+          2.8,
+          5.0
+        ]
+      },
+      "seed_dance": {
+        "sprite": "sprites/seed_dance.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": true,
+        "directional": false,
+        "hold_seconds": [
+          2.4,
+          4.0
+        ]
+      },
+      "dizzy_spin": {
+        "sprite": "sprites/dizzy_spin.png",
+        "frames": 8,
+        "fps": 7.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      }
+    },
+    "app_triggers": [],
+    "idle_weights": {
+      "idle": 1.2,
+      "walk": 4.2,
+      "sit": 1.0,
+      "peek": 0.0,
+      "curious_inspect": 1.5,
+      "curious_scan": 1.4,
+      "kid_jump": 1.4,
+      "jump_leaf_delay": 1.3,
+      "jump_leaf_grab": 1.3,
+      "ball_dribble": 1.8,
+      "ball_toss": 1.6,
+      "ball_balance": 1.5,
+      "ball_kick": 1.6,
+      "leaf_hat": 2.2,
+      "leaf_chase": 1.5,
+      "leaf_fan": 1.2,
+      "leaf_parachute": 1.3,
+      "ocarina_jig": 1.6,
+      "seed_dance": 1.0,
+      "dizzy_spin": 1.2
+    },
+    "choreography": {
+      "personality": "curious_playful",
+      "curiosity_radius": 240.0,
+      "curiosity_chance": 0.48,
+      "approach_cursor": true,
+      "shy_cursor": false,
+      "window_leap_chance": 0.42,
+      "peer_notice_chance": 0.3,
+      "peer_state": "ocarina_jig",
+      "curious_states": [
+        "curious_inspect",
+        "leaf_hat",
+        "curious_scan"
+      ],
+      "play_states": [
+        "ball_dribble",
+        "ball_toss",
+        "ball_kick",
+        "ball_balance",
+        "leaf_chase",
+        "dizzy_spin",
+        "kid_jump"
+      ]
+    },
+    "animation": {
+      "preset": "curious_cel",
+      "crossfade_duration": 0.0,
+      "walk_speed": 64,
+      "gravity_scale": 0.65,
+      "layers": {
+        "breathe": 0.0,
+        "idle_sway": 0.0,
+        "walk_bounce": 0.0,
+        "momentum_tilt": 0.0,
+        "grab_pendulum": 0.9,
+        "land_squash": 0.65,
+        "float_drift": 0.0,
+        "hop_squash": 0.0,
+        "jitter": 0.0
+      },
+      "state_overrides": {
+        "idle": {
+          "hold_seconds": [
+            1.8,
+            3.6
+          ]
+        },
+        "walk": {
+          "hold_seconds": [
+            2.2,
+            4.8
+          ],
+          "velocity_scale": 1.0
+        },
+        "sit": {
+          "hold_seconds": [
+            3.0,
+            5.8
+          ]
+        },
+        "peek": {
+          "hold_seconds": [
+            3.0,
+            5.2
+          ]
+        }
+      }
+    }
+  }
+}
