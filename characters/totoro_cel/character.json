@@ -1,0 +1,334 @@
+{
+  "schema_version": "1.0",
+  "id": "totoro_cel",
+  "name": "Totoro Trio (Ghibli Cel)",
+  "description": "Hand-drawn 2D Studio Ghibli cel Totoro with delayed-leaf jumps, funny umbrella tricks, curious choreography, and free-roaming Chu & Chibi companions.",
+  "frame_size": [
+    256,
+    256
+  ],
+  "default_scale": 0.85,
+  "facing_default": "right",
+  "anchors": {
+    "foot_y": 238,
+    "sit_y": 238,
+    "grab_point": [
+      128,
+      132
+    ],
+    "peek_edge_x": 96,
+    "body_half_width": 58,
+    "body_height": 160
+  },
+  "states": {
+    "idle": {
+      "sprite": "sprites/idle.png",
+      "frames": 8,
+      "fps": 4,
+      "loop": true,
+      "directional": false
+    },
+    "walk": {
+      "sprite": "sprites/walk.png",
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "directional": true
+    },
+    "sit": {
+      "sprite": "sprites/sit.png",
+      "frames": 6,
+      "fps": 4,
+      "loop": true,
+      "directional": false
+    },
+    "grab": {
+      "sprite": "sprites/grab.png",
+      "frames": 4,
+      "fps": 7,
+      "loop": true,
+      "directional": false
+    },
+    "fall": {
+      "sprite": "sprites/fall.png",
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "directional": false
+    },
+    "land": {
+      "sprite": "sprites/land.png",
+      "frames": 3,
+      "fps": 8,
+      "loop": false,
+      "directional": false
+    },
+    "peek": {
+      "sprite": "sprites/peek.png",
+      "frames": 6,
+      "fps": 4,
+      "loop": true,
+      "directional": true
+    },
+    "react": {
+      "sprite": "sprites/react.png",
+      "frames": 8,
+      "fps": 6,
+      "loop": false,
+      "directional": false
+    },
+    "sleep": {
+      "sprite": "sprites/sleep.png",
+      "frames": 6,
+      "fps": 2.5,
+      "loop": true,
+      "directional": false
+    }
+  },
+  "extensions": {
+    "custom_states": {
+      "curious_inspect": {
+        "sprite": "sprites/curious_inspect.png",
+        "frames": 8,
+        "fps": 5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "curious_scan": {
+        "sprite": "sprites/curious_scan.png",
+        "frames": 8,
+        "fps": 4.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "walk"
+      },
+      "jump_leaf_delay": {
+        "sprite": "sprites/jump_leaf_delay.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": false,
+        "directional": true,
+        "chain_next": "idle"
+      },
+      "jump_leaf_grab": {
+        "sprite": "sprites/jump_leaf_grab.png",
+        "frames": 8,
+        "fps": 5.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "walk"
+      },
+      "bus_stop_jump": {
+        "sprite": "sprites/bus_stop_jump.png",
+        "frames": 8,
+        "fps": 7,
+        "loop": false,
+        "directional": false,
+        "chain_next": "roar_laugh"
+      },
+      "umbrella_wonder": {
+        "sprite": "sprites/umbrella_wonder.png",
+        "frames": 8,
+        "fps": 4.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "umbrella_giggle"
+      },
+      "umbrella_giggle": {
+        "sprite": "sprites/umbrella_giggle.png",
+        "frames": 8,
+        "fps": 6.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "umbrella_spin": {
+        "sprite": "sprites/umbrella_spin.png",
+        "frames": 8,
+        "fps": 7.5,
+        "loop": true,
+        "directional": false,
+        "hold_seconds": [
+          2.4,
+          4.0
+        ]
+      },
+      "umbrella_balance": {
+        "sprite": "sprites/umbrella_balance.png",
+        "frames": 8,
+        "fps": 5.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "umbrella_wind": {
+        "sprite": "sprites/umbrella_wind.png",
+        "frames": 8,
+        "fps": 5.5,
+        "loop": false,
+        "directional": true,
+        "chain_next": "roar_laugh"
+      },
+      "umbrella_peekaboo": {
+        "sprite": "sprites/umbrella_peekaboo.png",
+        "frames": 8,
+        "fps": 5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "seed_dance": {
+        "sprite": "sprites/seed_dance.png",
+        "frames": 8,
+        "fps": 6.5,
+        "loop": true,
+        "directional": false,
+        "hold_seconds": [
+          2.6,
+          4.4
+        ]
+      },
+      "roar_laugh": {
+        "sprite": "sprites/roar_laugh.png",
+        "frames": 8,
+        "fps": 6,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "belly_yawn": {
+        "sprite": "sprites/belly_yawn.png",
+        "frames": 8,
+        "fps": 4.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      },
+      "spin_hover": {
+        "sprite": "sprites/spin_hover.png",
+        "frames": 8,
+        "fps": 7.5,
+        "loop": false,
+        "directional": false,
+        "chain_next": "idle"
+      }
+    },
+    "app_triggers": [],
+    "idle_weights": {
+      "idle": 1.6,
+      "walk": 3.8,
+      "sit": 1.4,
+      "peek": 0.0,
+      "curious_inspect": 1.6,
+      "curious_scan": 1.4,
+      "jump_leaf_delay": 1.5,
+      "jump_leaf_grab": 1.5,
+      "bus_stop_jump": 1.1,
+      "umbrella_wonder": 1.3,
+      "umbrella_giggle": 1.2,
+      "umbrella_spin": 1.2,
+      "umbrella_balance": 1.4,
+      "umbrella_wind": 1.3,
+      "umbrella_peekaboo": 2.2,
+      "seed_dance": 1.1,
+      "belly_yawn": 0.9,
+      "spin_hover": 1.0
+    },
+    "choreography": {
+      "personality": "curious_gentle",
+      "curiosity_radius": 260.0,
+      "curiosity_chance": 0.42,
+      "approach_cursor": true,
+      "shy_cursor": false,
+      "window_leap_chance": 0.34,
+      "peer_notice_chance": 0.28,
+      "peer_state": "seed_dance",
+      "curious_states": [
+        "curious_inspect",
+        "umbrella_wonder",
+        "umbrella_peekaboo",
+        "curious_scan"
+      ],
+      "play_states": [
+        "jump_leaf_delay",
+        "jump_leaf_grab",
+        "umbrella_balance",
+        "umbrella_wind",
+        "umbrella_spin",
+        "bus_stop_jump",
+        "spin_hover"
+      ]
+    },
+    "animation": {
+      "preset": "curious_cel",
+      "crossfade_duration": 0.0,
+      "walk_speed": 48,
+      "gravity_scale": 0.52,
+      "layers": {
+        "breathe": 0.0,
+        "idle_sway": 0.0,
+        "walk_bounce": 0.0,
+        "momentum_tilt": 0.0,
+        "grab_pendulum": 0.85,
+        "land_squash": 0.65,
+        "float_drift": 0.0,
+        "hop_squash": 0.0,
+        "jitter": 0.0
+      },
+      "state_overrides": {
+        "idle": {
+          "hold_seconds": [
+            2.2,
+            4.4
+          ]
+        },
+        "walk": {
+          "hold_seconds": [
+            2.8,
+            5.5
+          ],
+          "velocity_scale": 0.95
+        },
+        "sit": {
+          "hold_seconds": [
+            4.0,
+            7.5
+          ]
+        },
+        "peek": {
+          "hold_seconds": [
+            3.5,
+            6.0
+          ]
+        },
+        "sleep": {
+          "hold_seconds": [
+            10.0,
+            18.0
+          ]
+        }
+      }
+    },
+    "companions": [
+      {
+        "id": "chu_totoro_cel",
+        "scale_ratio": 0.82,
+        "follow_distance": 165,
+        "follow_speed_ratio": 1.15,
+        "y_offset": 0,
+        "behavior_mode": "independent",
+        "spawn_spread": 210
+      },
+      {
+        "id": "chibi_totoro_cel",
+        "scale_ratio": 0.76,
+        "follow_distance": 265,
+        "follow_speed_ratio": 1.3,
+        "y_offset": 0,
+        "behavior_mode": "independent",
+        "spawn_spread": 360
+      }
+    ]
+  }
+}
