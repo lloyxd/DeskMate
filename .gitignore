@@ -10,3 +10,10 @@ venv/
 *.tmp
 settings.json
 _tools/studio3d/node_modules/
+target/
+totoro_walk/
+Totoro Behaviour/
+totoro_behaviours/big_totoro/
+totoro_behaviours/chu_totoro/
+totoro_behaviours/chibi_totoro/
+totoro_behaviours/*.mp4
