@@ -123,6 +123,88 @@ class BehaviorTests(unittest.TestCase):
         self.assertTrue(intent.drop)
         self.assertEqual(behavior.state, "fall")
 
+    def test_cursor_curiosity_triggers_inspect(self) -> None:
+        char = make_character()
+        char.states["curious_inspect"] = _spec(8, 5, False)
+        char.choreography = SimpleNamespace(
+            personality="curious_gentle",
+            curiosity_radius=260.0,
+            curiosity_chance=1.0,
+            approach_cursor=False,
+            shy_cursor=False,
+            window_leap_chance=0.0,
+            peer_notice_chance=0.0,
+            peer_state=None,
+            curious_states=["curious_inspect"],
+            play_states=[],
+        )
+        behavior = Behavior(char, mode="active", rng=ZeroRng())
+        behavior._curiosity_cooldown = 0.0
+        behavior.update(0.1, signals(cursor_dx=-120.0, cursor_dy=-30.0, cursor_moved=True))
+        self.assertEqual(behavior.state, "curious_inspect")
+        self.assertEqual(behavior.facing, "left")
+
+    def test_shy_cursor_curiosity_triggers_invisible_pop(self) -> None:
+        char = make_character()
+        char.states["invisible_pop"] = _spec(8, 5, False)
+        char.choreography = SimpleNamespace(
+            personality="curious_shy",
+            curiosity_radius=220.0,
+            curiosity_chance=1.0,
+            approach_cursor=False,
+            shy_cursor=True,
+            window_leap_chance=0.0,
+            peer_notice_chance=0.0,
+            peer_state=None,
+            curious_states=[],
+            play_states=[],
+        )
+        behavior = Behavior(char, mode="active", rng=ZeroRng())
+        behavior._curiosity_cooldown = 0.0
+        behavior.update(0.1, signals(cursor_dx=75.0, cursor_dy=-10.0, cursor_moved=True))
+        self.assertEqual(behavior.state, "invisible_pop")
+        self.assertEqual(behavior.facing, "right")
+
+    def test_peer_crossing_triggers_peer_state(self) -> None:
+        char = make_character()
+        char.states["seed_dance"] = _spec(8, 6, True)
+        char.choreography = SimpleNamespace(
+            personality="curious_gentle",
+            curiosity_radius=240.0,
+            curiosity_chance=0.0,
+            approach_cursor=False,
+            shy_cursor=False,
+            window_leap_chance=0.0,
+            peer_notice_chance=1.0,
+            peer_state="seed_dance",
+            curious_states=[],
+            play_states=[],
+        )
+        behavior = Behavior(char, mode="active", rng=ZeroRng())
+        behavior._peer_cooldown = 0.0
+        behavior.update(0.1, signals(peer_dx=-90.0, peer_dist=90.0))
+        self.assertEqual(behavior.state, "seed_dance")
+        self.assertEqual(behavior.facing, "left")
+
+    def test_window_leap_intent_emitted(self) -> None:
+        char = make_character(idle_weights={"idle": 0.0})
+        char.choreography = SimpleNamespace(
+            personality="curious_playful",
+            curiosity_radius=240.0,
+            curiosity_chance=0.0,
+            approach_cursor=False,
+            shy_cursor=False,
+            window_leap_chance=1.0,
+            peer_notice_chance=0.0,
+            peer_state=None,
+            curious_states=[],
+            play_states=[],
+        )
+        behavior = Behavior(char, mode="active", rng=ZeroRng())
+        intent = behavior.update(10.0, signals(can_leap_window=True))
+        self.assertTrue(intent.leap_window)
+        self.assertEqual(behavior.state, "fall")
+
 
 if __name__ == "__main__":
     unittest.main()
