@@ -138,7 +138,7 @@ class AnimationControllerTests(unittest.TestCase):
     def test_all_five_presets_resolve(self) -> None:
         self.assertEqual(
             set(PRESET_NAMES),
-            {"default", "heavy_plush", "energetic_waddle", "darting_hop", "soot_scurry"},
+            {"default", "heavy_plush", "energetic_waddle", "darting_hop", "soot_scurry", "curious_cel"},
         )
         for name in PRESET_NAMES:
             preset = resolve_preset(name)
