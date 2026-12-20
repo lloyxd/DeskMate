@@ -1,0 +1,221 @@
+{
+  "targets": {
+    "Big": [
+      348.459105100166,
+      639.5,
+      549.5
+    ],
+    "Chu": [
+      734.0305744561051,
+      636.0,
+      245.0
+    ],
+    "Chibi": [
+      972.266915162576,
+      634.5,
+      195.5
+    ]
+  },
+  "bounce_y": {
+    "01_ContactA": 0.0,
+    "02_DownA": 7.0,
+    "03_PassingA": -3.0,
+    "04_UpA": -15.0,
+    "05_ContactB": 0.0,
+    "06_DownB": 7.0,
+    "07_PassingB": -3.0,
+    "08_UpB": -15.0
+  },
+  "shadow_scale": {
+    "01_ContactA": 1.0,
+    "02_DownA": 1.04,
+    "03_PassingA": 0.94,
+    "04_UpA": 0.86,
+    "05_ContactB": 1.0,
+    "06_DownB": 1.04,
+    "07_PassingB": 0.94,
+    "08_UpB": 0.86
+  },
+  "shadow_cfg": {
+    "Big": [
+      178,
+      28,
+      18,
+      -6
+    ],
+    "Chu": [
+      90,
+      21,
+      4,
+      -4
+    ],
+    "Chibi": [
+      56,
+      15,
+      2,
+      -3
+    ]
+  },
+  "frames": [
+    {
+      "label": "01_ContactA",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_01_ContactA_Big.png",
+          "x_draw": 121.52770066847467,
+          "y_draw": 88.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_01_ContactA_Chu.png",
+          "x_draw": 628.941616949856,
+          "y_draw": 388.0
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_01_ContactA_Chibi.png",
+          "x_draw": 915.2241448629668,
+          "y_draw": 433.5
+        }
+      }
+    },
+    {
+      "label": "02_DownA",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_02_DownA_Big.png",
+          "x_draw": 123.38938145174575,
+          "y_draw": 95.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_02_DownA_Chu.png",
+          "x_draw": 628.5821025824893,
+          "y_draw": 394.95
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_02_DownA_Chibi.png",
+          "x_draw": 917.2540378140432,
+          "y_draw": 438.4
+        }
+      }
+    },
+    {
+      "label": "03_PassingA",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_03_PassingA_Big.png",
+          "x_draw": 147.129084285018,
+          "y_draw": 79.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_03_PassingA_Chu.png",
+          "x_draw": 638.9624861824044,
+          "y_draw": 376.77
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_03_PassingA_Chibi.png",
+          "x_draw": 918.3646419524633,
+          "y_draw": 425.4
+        }
+      }
+    },
+    {
+      "label": "04_UpA",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_04_UpA_Big.png",
+          "x_draw": 119.71169280529836,
+          "y_draw": 67.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_04_UpA_Chu.png",
+          "x_draw": 634.5211283717898,
+          "y_draw": 374.45155038759685
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_04_UpA_Chibi.png",
+          "x_draw": 915.1434401163652,
+          "y_draw": 418.0
+        }
+      }
+    },
+    {
+      "label": "05_ContactB",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_05_ContactB_Big.png",
+          "x_draw": 123.47229933152533,
+          "y_draw": 83.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_05_ContactB_Chu.png",
+          "x_draw": 629.058383050144,
+          "y_draw": 386.0
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_05_ContactB_Chibi.png",
+          "x_draw": 910.7758551370332,
+          "y_draw": 436.5
+        }
+      }
+    },
+    {
+      "label": "06_DownB",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_06_DownB_Big.png",
+          "x_draw": 121.69087014457747,
+          "y_draw": 92.78119001919379
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_06_DownB_Chu.png",
+          "x_draw": 633.3608846026757,
+          "y_draw": 397.95
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_06_DownB_Chibi.png",
+          "x_draw": 910.8056629734341,
+          "y_draw": 447.4
+        }
+      }
+    },
+    {
+      "label": "07_PassingB",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_07_PassingB_Big.png",
+          "x_draw": 150.48245354360313,
+          "y_draw": 80.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_07_PassingB_Chu.png",
+          "x_draw": 639.2200841008411,
+          "y_draw": 376.77
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_07_PassingB_Chibi.png",
+          "x_draw": 906.337480769748,
+          "y_draw": 427.24
+        }
+      }
+    },
+    {
+      "label": "08_UpB",
+      "chars": {
+        "Big": {
+          "path": "totoro_walk/cutouts/aligned_08_UpB_Big.png",
+          "x_draw": 92.94238689960827,
+          "y_draw": 86.5
+        },
+        "Chu": {
+          "path": "totoro_walk/cutouts/aligned_08_UpB_Chu.png",
+          "x_draw": 638.6153310328617,
+          "y_draw": 372.09
+        },
+        "Chibi": {
+          "path": "totoro_walk/cutouts/aligned_08_UpB_Chibi.png",
+          "x_draw": 896.9006106643061,
+          "y_draw": 416.08
+        }
+      }
+    }
+  ]
+}
