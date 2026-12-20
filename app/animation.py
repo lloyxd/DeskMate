@@ -36,7 +36,7 @@ LAYER_NAMES = (
     "hop_squash",
     "jitter",
 )
-PRESET_NAMES = ("default", "heavy_plush", "energetic_waddle", "darting_hop", "soot_scurry")
+PRESET_NAMES = ("default", "heavy_plush", "energetic_waddle", "darting_hop", "soot_scurry", "curious_cel")
 
 
 def smoothstep(t: float) -> float:
@@ -176,6 +176,39 @@ PRESETS: dict[str, Preset] = {
             jitter=0.0,
         ),
     ),
+    "curious_cel": Preset(
+        name="curious_cel",
+        layers=_preset_layers(
+            breathe=0.45,
+            idle_sway=0.55,
+            walk_bounce=0.30,
+            momentum_tilt=0.35,
+            grab_pendulum=0.90,
+            land_squash=0.72,
+            float_drift=0.95,
+            hop_squash=0.55,
+            jitter=0.0,
+        ),
+        breathe_amp=0.024,
+        breathe_hz=0.34,
+        sway_amp=1.8,
+        sway_hz=0.28,
+        walk_bob=1.4,
+        walk_lean=2.8,
+        tilt_gain=0.015,
+        tilt_stiffness=38.0,
+        tilt_damping=8.8,
+        pendulum_gain=0.038,
+        pendulum_damping=3.6,
+        land_gain=0.00058,
+        land_stiffness=48.0,
+        land_damping=8.2,
+        float_amp=3.2,
+        float_hz=0.50,
+        hop_amp=0.06,
+        hop_hz=3.0,
+        crossfade_duration=0.08,
+    ),
     "heavy_plush": Preset(
         name="heavy_plush",
         layers=_preset_layers(
@@ -309,7 +342,7 @@ def state_layer_mask(state: str) -> dict[str, float]:
     if state in ("idle", "sit", "sleep", "peek"):
         mask["breathe"] = 1.0
         mask["idle_sway"] = 1.0 if state != "sleep" else 0.45
-        mask["float_drift"] = 0.25 if state == "sleep" else 0.15
+        mask["float_drift"] = 0.0
     elif state == "walk":
         mask["breathe"] = 0.35
         mask["walk_bounce"] = 1.0
@@ -628,6 +661,14 @@ class AnimationController:
                 continue
             sample = self._sample_layer(name, layer)
             result = result.compose(sample.scaled(weight))
+        if self.animation_name not in ("fall", "grab") and result.dy > 0.0:
+            result = Transform(
+                dx=result.dx,
+                dy=0.0,
+                sx=result.sx,
+                sy=result.sy,
+                angle_deg=result.angle_deg,
+            )
         return _clamp_transform(result, self.character.pixel_size)
 
     def blended_origin(self, origin: tuple[float, float] | None) -> tuple[float, float]:
