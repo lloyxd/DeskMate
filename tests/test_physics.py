@@ -186,6 +186,128 @@ class PhysicsTests(unittest.TestCase):
         self.assertAlmostEqual(origin_before[1], origin_after[1])
         self.assertIsInstance(SurfaceRef("taskbar", monitor_index=0), SurfaceRef)
 
+    def test_tight_border_reachability_and_interior_bounds(self) -> None:
+        tracker = FakeTracker()
+        tracker._monitors = [MonitorArea(0, (0, 0, 1920, 1080), (0, 0, 1920, 1040), True)]
+        tight_anchors = {**ANCHORS, "body_half_width": 50, "body_height": 150}
+        body = Body((256, 256), tight_anchors, scale=1.0, x=200, y=1040)
+        body.attach_taskbar(tracker._monitors[0], 200)
+        # Walk all the way to the exact left interior display border
+        for _ in range(30):
+            body.step(0.1, tracker, 120.0, "left")
+        self.assertAlmostEqual(body.x, 50.0)
+        self.assertTrue(body.at_left_edge)
+        # Walk all the way to the exact right interior display border
+        body.attach_taskbar(tracker._monitors[0], 1800)
+        for _ in range(30):
+            body.step(0.1, tracker, 120.0, "right")
+        self.assertAlmostEqual(body.x, 1870.0)
+        self.assertTrue(body.at_right_edge)
+
+    def test_never_falls_off_bottom_even_under_maximized_window(self) -> None:
+        tracker = FakeTracker()
+        tracker._monitors = [MonitorArea(0, (0, 0, 1920, 1080), (0, 0, 1920, 1040), True)]
+        # Full-height window overlapping the taskbar edge previously caused characters to fall through!
+        tracker.wins = [TrackedWindow(9, (0, 0, 1920, 1080), z=0)]
+        tight_anchors = {**ANCHORS, "body_half_width": 50, "body_height": 150}
+        body = Body((256, 256), tight_anchors, scale=1.0, x=500, y=980)
+        body.vy = 600.0
+        for _ in range(20):
+            body.step(0.05, tracker, 0.0, "right")
+        self.assertIsNotNone(body.attached)
+        self.assertEqual(body.attached.kind, "taskbar")
+        self.assertAlmostEqual(body.y, 1040.0)
+
+        # Throwing upward respects top_clearance so ears stay inside the interior display
+        body.detach_fall(0.0, -1600.0)
+        body.y = 200.0
+        body.step(0.2, tracker, 0.0, "right")
+        self.assertGreaterEqual(body.y, 150.0)
+
+    def test_partially_offscreen_window_clamps_inside_display(self) -> None:
+        tracker = FakeTracker()
+        tracker._monitors = [MonitorArea(0, (0, 0, 1920, 1080), (0, 0, 1920, 1040), True)]
+        tracker.rects[5] = (-200, 400, 300, 800)
+        tight_anchors = {**ANCHORS, "body_half_width": 50, "body_height": 150}
+        body = Body((256, 256), tight_anchors, scale=1.0)
+        body.attach_window((-200, 400, 300, 800), 5, 100)
+        # Drag window further left off-screen
+        tracker.rects[5] = (-280, 400, 220, 800)
+        body.step(0.05, tracker, 0.0, "left")
+        self.assertGreaterEqual(body.x, 50.0)
+        self.assertLessEqual(body.x, 220.0 - 50.0)
+
+    def test_parkour_climb_and_fly_land_on_small_window(self) -> None:
+        tracker = FakeTracker()
+        tracker._monitors = [MonitorArea(0, (0, 0, 1920, 1080), (0, 0, 1920, 1040), True)]
+        small_rect = (600, 420, 1100, 980)
+        tracker.rects[11] = small_rect
+        tight_anchors = {**ANCHORS, "body_half_width": 45, "body_height": 140}
+
+        # Wall-climb from taskbar up the left edge of the window
+        climber = Body((256, 256), tight_anchors, scale=1.0, x=560, y=1040)
+        self.assertTrue(climber.start_climb(11, small_rect, "left", speed=180.0))
+        self.assertTrue(climber.is_parkour_moving)
+        landed = False
+        for _ in range(120):
+            climber.step(0.05, tracker, 0.0, climber.facing)
+            self.assertGreaterEqual(climber.x, 45.0)
+            self.assertGreaterEqual(climber.y, 140.0)
+            if climber.just_landed:
+                landed = True
+                break
+        self.assertTrue(landed)
+        self.assertFalse(climber.is_parkour_moving)
+        self.assertIsNotNone(climber.attached)
+        self.assertEqual(climber.attached.hwnd, 11)
+        self.assertAlmostEqual(climber.y, 420.0)
+
+        # Buoyant fly-up onto a high floating small window
+        high_rect = (700, 220, 1200, 620)
+        tracker.rects[12] = high_rect
+        flier = Body((256, 256), tight_anchors, scale=1.0, x=300, y=1040)
+        self.assertTrue(flier.start_fly_to(12, 950.0, 220.0, duration=0.8, min_top=140.0))
+        landed = False
+        for _ in range(40):
+            flier.step(0.05, tracker, 0.0, flier.facing)
+            self.assertGreaterEqual(flier.y, 140.0)
+            if flier.just_landed:
+                landed = True
+                break
+        self.assertTrue(landed)
+        self.assertEqual(flier.attached.hwnd, 12)
+        self.assertAlmostEqual(flier.y, 220.0)
+
+    def test_maximize_window_while_perched_drops_cleanly_to_taskbar(self) -> None:
+        tracker = FakeTracker()
+        tracker._monitors = [MonitorArea(0, (0, 0, 2560, 1600), (0, 0, 2560, 1528), True)]
+        small_rect = (300, 260, 1600, 1100)
+        tracker.rects[20] = small_rect
+        tracker.wins = [TrackedWindow(20, small_rect, z=0)]
+        tight_anchors = {**ANCHORS, "foot_y": 238, "sit_y": 238, "body_half_width": 45, "body_height": 140}
+
+        body = Body((256, 256), tight_anchors, scale=0.85)
+        body.attach_window(small_rect, 20, 1450)
+        body.set_posture("sit")
+        # Sitting must keep exact same window origin as standing (no downward dip)
+        sit_origin = body.window_origin()
+        body.set_posture("idle")
+        idle_origin = body.window_origin()
+        self.assertAlmostEqual(sit_origin[1], idle_origin[1])
+
+        # Now user maximizes the window to cover the full work area!
+        max_rect = (0, 0, 2560, 1528)
+        tracker.rects[20] = max_rect
+        tracker.wins = [TrackedWindow(20, max_rect, z=0)]
+        for _ in range(120):
+            body.step(0.033, tracker, 0.0, "right")
+            self.assertGreaterEqual(body.x, body.margin_x - 1e-6)
+            self.assertLessEqual(body.x, 2560.0 - body.margin_x + 1e-6)
+            self.assertLessEqual(body.y, 1528.0 + 1e-6)
+        self.assertIsNotNone(body.attached)
+        self.assertEqual(body.attached.kind, "taskbar")
+        self.assertAlmostEqual(body.y, 1528.0)
+
 
 if __name__ == "__main__":
     unittest.main()
