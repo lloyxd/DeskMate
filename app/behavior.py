@@ -27,6 +27,13 @@ class SurfaceSignals:
     can_hop: bool
     peek_available: bool
     system_idle_s: float
+    cursor_dx: float | None = None
+    cursor_dy: float | None = None
+    cursor_moved: bool = False
+    can_leap_window: bool = False
+    peer_dx: float | None = None
+    peer_dist: float | None = None
+    parkour_active: bool = False
 
 
 @dataclass
@@ -35,6 +42,7 @@ class Intent:
     hop_vx: float = 0.0
     start_peek: bool = False
     drop: bool = False
+    leap_window: bool = False
 
 
 class Behavior:
@@ -60,6 +68,9 @@ class Behavior:
         self._hold_for = self._resolve_hold(self.state)
         self.chain_next: str | None = None
         self.crossfade: float | None = None
+        self._recent_states: list[str] = []
+        self._curiosity_cooldown = 2.0 + 3.0 * float(self.rng.random())
+        self._peer_cooldown = 10.0 + 12.0 * float(self.rng.random())
 
     def set_mode(self, mode: str) -> None:
         if mode not in ("active", "stay", "sleep"):
@@ -91,6 +102,10 @@ class Behavior:
         spec = self.character.states.get(new_state)
         self.chain_next = getattr(spec, "chain_next", None) if spec is not None else None
         self.crossfade = getattr(spec, "crossfade", None) if spec is not None else None
+        if new_state not in ("idle", "walk", "grab", "fall", "land", "react", "sleep"):
+            self._recent_states.append(new_state)
+            if len(self._recent_states) > 4:
+                self._recent_states = self._recent_states[-4:]
 
     def on_grab(self) -> None:
         self.transition("grab")
@@ -126,7 +141,13 @@ class Behavior:
 
     def update(self, dt: float, signals: SurfaceSignals, process: str = "", title: str = "") -> Intent:
         self._awake_for += dt
+        if self._curiosity_cooldown > 0.0:
+            self._curiosity_cooldown = max(0.0, self._curiosity_cooldown - dt)
+        if self._peer_cooldown > 0.0:
+            self._peer_cooldown = max(0.0, self._peer_cooldown - dt)
         finished = self._advance_anim(dt)
+        if signals.parkour_active:
+            return Intent()
         if self.state in ("grab", "fall"):
             return Intent()
         if finished:
@@ -157,6 +178,14 @@ class Behavior:
         ):
             self.transition("sleep")
             return Intent()
+        if self.state == "sit" and signals.surface_kind == "taskbar":
+            self.transition("idle", remember=False)
+            return Intent()
+        if self.mode == "active" and signals.on_surface and self.state in ("idle", "walk"):
+            if self._maybe_react_cursor(signals):
+                return Intent()
+            if self._maybe_notice_peer(signals):
+                return Intent()
         if self.state == "walk":
             if signals.at_left_edge and signals.at_right_edge:
                 self.transition("idle")
@@ -172,6 +201,9 @@ class Behavior:
             self.transition("fall")
             return Intent(drop=True)
         choice = self._choose(signals)
+        if choice == "leap_window" and self.mode == "active":
+            self.transition("fall")
+            return Intent(leap_window=True)
         if choice == "hop" and self.mode == "active":
             sign = -1.0 if self.facing == "left" else 1.0
             self.transition("fall")
@@ -179,6 +211,13 @@ class Behavior:
         if choice == "peek" and self.mode == "active":
             self.transition("peek")
             return Intent(start_peek=True)
+        if choice == "walk":
+            if signals.at_left_edge:
+                self.facing = "right"
+            elif signals.at_right_edge:
+                self.facing = "left"
+            elif self._has_choreography() and float(self.rng.random()) < 0.5:
+                self.facing = "left" if self.facing == "right" else "right"
         self.transition(choice)
         return Intent()
 
@@ -271,6 +310,81 @@ class Behavior:
     def _choose(self, signals: SurfaceSignals) -> str:
         return _weighted(self._options(signals), self.rng)
 
+    def _has_choreography(self) -> bool:
+        choreo = getattr(self.character, "choreography", None)
+        if choreo is None:
+            return False
+        return float(getattr(choreo, "curiosity_chance", 0.0) or 0.0) > 0.0 or float(getattr(choreo, "window_leap_chance", 0.0) or 0.0) > 0.0
+
+    def _maybe_react_cursor(self, signals: SurfaceSignals) -> bool:
+        choreo = getattr(self.character, "choreography", None)
+        if choreo is None or self._curiosity_cooldown > 0.0:
+            return False
+        chance = float(getattr(choreo, "curiosity_chance", 0.0) or 0.0)
+        if chance <= 0.0 or not signals.cursor_moved:
+            return False
+        if signals.cursor_dx is None or signals.cursor_dy is None:
+            return False
+        dist = (signals.cursor_dx ** 2 + signals.cursor_dy ** 2) ** 0.5
+        radius = float(getattr(choreo, "curiosity_radius", 240.0) or 240.0)
+        if dist < 42.0 or dist > radius:
+            return False
+        if float(self.rng.random()) >= chance:
+            self._curiosity_cooldown = 2.5 + 2.5 * float(self.rng.random())
+            return False
+        self._curiosity_cooldown = 7.0 + 8.0 * float(self.rng.random())
+        cursor_dir = "right" if signals.cursor_dx >= 0.0 else "left"
+        shy = bool(getattr(choreo, "shy_cursor", False))
+        approach = bool(getattr(choreo, "approach_cursor", False))
+        curious_pool = [s for s in (getattr(choreo, "curious_states", None) or []) if s in self.character.states]
+        if shy and dist < 125.0:
+            shy_picks = [s for s in ("invisible_pop", "leaf_peekaboo") if s in self.character.states]
+            if shy_picks and float(self.rng.random()) < 0.65:
+                pick = shy_picks[int(float(self.rng.random()) * len(shy_picks)) % len(shy_picks)]
+                self.facing = cursor_dir
+                self.transition(pick)
+                return True
+            away = "left" if cursor_dir == "right" else "right"
+            if (away == "left" and not signals.at_left_edge) or (away == "right" and not signals.at_right_edge):
+                self.facing = away
+                self.transition("walk")
+                self._hold_for = 1.6 + 1.5 * float(self.rng.random())
+                return True
+        self.facing = cursor_dir
+        if approach and dist > 110.0 and float(self.rng.random()) < 0.45:
+            if (cursor_dir == "left" and not signals.at_left_edge) or (cursor_dir == "right" and not signals.at_right_edge):
+                self.transition("walk")
+                self._hold_for = min(2.4, max(0.8, (dist - 70.0) / 70.0))
+                return True
+        if curious_pool:
+            pick = curious_pool[int(float(self.rng.random()) * len(curious_pool)) % len(curious_pool)]
+            self.transition(pick)
+            return True
+        return False
+
+    def _maybe_notice_peer(self, signals: SurfaceSignals) -> bool:
+        choreo = getattr(self.character, "choreography", None)
+        if choreo is None or self._peer_cooldown > 0.0:
+            return False
+        chance = float(getattr(choreo, "peer_notice_chance", 0.0) or 0.0)
+        if chance <= 0.0 or signals.peer_dist is None or signals.peer_dx is None:
+            return False
+        if signals.peer_dist > 155.0:
+            return False
+        self._peer_cooldown = 18.0 + 18.0 * float(self.rng.random())
+        if float(self.rng.random()) >= chance:
+            return False
+        self.facing = "right" if signals.peer_dx >= 0.0 else "left"
+        peer_state = getattr(choreo, "peer_state", None)
+        if isinstance(peer_state, str) and peer_state in self.character.states:
+            self.transition(peer_state)
+            return True
+        curious_pool = [s for s in (getattr(choreo, "curious_states", None) or []) if s in self.character.states]
+        if curious_pool:
+            self.transition(curious_pool[0])
+            return True
+        return False
+
     def _options(self, signals: SurfaceSignals) -> list[tuple[str, float]]:
         if self.mode != "active":
             options = [("idle", 1.0)]
@@ -287,6 +401,7 @@ class Behavior:
                     continue
         else:
             weights = {"idle": 4.0, "walk": 3.0, "sit": 2.0, "peek": 1.0}
+        use_variety = self._has_choreography()
         options: list[tuple[str, float]] = []
         for name, weight in weights.items():
             if weight <= 0 or name not in self.character.states:
@@ -299,9 +414,17 @@ class Behavior:
                 continue
             if name == "peek" and not signals.peek_available:
                 continue
-            options.append((name, weight))
+            adj = weight
+            if use_variety and name in self._recent_states:
+                adj = weight * 0.15
+            options.append((name, adj))
         if signals.can_hop and "fall" in self.character.states:
             options.append(("hop", 0.8))
+        choreo = getattr(self.character, "choreography", None)
+        leap_chance = float(getattr(choreo, "window_leap_chance", 0.0) or 0.0) if choreo is not None else 0.0
+        if signals.can_leap_window and leap_chance > 0.0 and "fall" in self.character.states:
+            boost = 9.5 if signals.surface_kind == "taskbar" else 7.0
+            options.append(("leap_window", leap_chance * boost))
         if not options:
             options.append(("idle", 1.0))
         return options
