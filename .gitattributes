@@ -1,6 +1,4 @@
-# Exclude design previews, asset-generation scripts, and legacy Python runtime from GitHub Linguist stats
-characters/**/_design/** linguist-generated=true
-_tools/** linguist-generated=true
+# Mark asset-generation helper scripts as generated/tooling for GitHub Linguist
+totoro_walk/** linguist-generated=true
 totoro_behaviours/** linguist-generated=true
-app/** linguist-vendored=true
-tests/** linguist-vendored=true
+run.ps1 linguist-generated=true

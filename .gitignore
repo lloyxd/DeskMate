@@ -1,18 +1,26 @@
+# Rust build output
+target/
+
+# Python caches (for animation generation scripts)
 __pycache__/
 *.py[cod]
 *$py.class
 .venv/
 venv/
-*.egg-info/
-.pytest_cache/
-.mypy_cache/
+
+# Runtime & temp files
 *.log
 *.tmp
 settings.json
-_tools/studio3d/node_modules/
-target/
-totoro_walk/
+
+# Generated heavy media outputs (recreatable via scripts in totoro_walk/ and totoro_behaviours/)
 Totoro Behaviour/
+totoro_walk/frames/
+totoro_walk/keyframes/
+totoro_walk/aligned/
+totoro_walk/characters_360/
+totoro_walk/*.mp4
+totoro_walk/*contact_sheet*
 totoro_behaviours/big_totoro/
 totoro_behaviours/chu_totoro/
 totoro_behaviours/chibi_totoro/
